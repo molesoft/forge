@@ -13,6 +13,7 @@ import forge.deck.DeckSection;
 import forge.game.*;
 import forge.game.GameOutcome.AnteResult;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
 import forge.game.ability.effects.RollDiceEffect;
 import forge.game.card.*;
 import forge.game.card.sticker.Sticker;
@@ -236,6 +237,12 @@ public abstract class PlayerController {
 
         if (source == null) {
             return true;
+        }
+
+        // A Dig orders only the cards it puts into DestinationZone2 (the rest), at LibraryPosition2, which defaults to
+        // the bottom (DigEffect). "The rest on the bottom in any order" was asked as closest to top.
+        if (source.getApi() == ApiType.Dig) {
+            return AbilityUtils.calculateAmount(source.getHostCard(), source.getParamOrDefault("LibraryPosition2", "-1"), source) >= 0;
         }
 
         // Check all the possible LibraryPosition param names
