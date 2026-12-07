@@ -226,27 +226,37 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
     }
 
     public boolean tryPayCostWithColor(byte colorCode, SpellAbility saPaidFor, ManaCostBeingPaid manaCost, List<Mana> manaSpentToPay) {
-        Mana manaFound = null;
-        Collection<Mana> cm = floatingMana.get(colorCode);
-
-        for (final Mana mana : cm) {
-            if (!mana.meetsManaRestrictions(saPaidFor)) {
-                continue;
-            }
-
-            if (!saPaidFor.allowsPayingWithShard(mana.getSourceCard(), colorCode)) {
-                continue;
-            }
-
-            manaFound = mana;
-            break;
-        }
+        Mana manaFound = findManaToPay(colorCode, saPaidFor);
 
         if (manaFound != null && tryPayCostWithMana(saPaidFor, manaCost, manaFound, false)) {
             manaSpentToPay.add(manaFound);
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether {@link #tryPayCostWithColor} would pay part of the cost with floating mana of this color, without paying:
+     * the same mana it would find (restrictions met, the ability allows it), and a part of the cost it is needed for.
+     * For GUIs that offer paying from the pool only when it can.
+     */
+    public boolean canPayCostWithColor(byte colorCode, SpellAbility saPaidFor, ManaCostBeingPaid manaCost) {
+        Mana manaFound = findManaToPay(colorCode, saPaidFor);
+        return manaFound != null && manaCost.isNeeded(manaFound, this);
+    }
+
+    /** The first floating mana of this color that may pay for the ability, or null. */
+    private Mana findManaToPay(byte colorCode, SpellAbility saPaidFor) {
+        for (final Mana mana : floatingMana.get(colorCode)) {
+            if (!mana.meetsManaRestrictions(saPaidFor)) {
+                continue;
+            }
+            if (!saPaidFor.allowsPayingWithShard(mana.getSourceCard(), colorCode)) {
+                continue;
+            }
+            return mana;
+        }
+        return null;
     }
 
     public boolean tryPayCostWithMana(final SpellAbility sa, ManaCostBeingPaid manaCost, final Mana mana, boolean test) {
