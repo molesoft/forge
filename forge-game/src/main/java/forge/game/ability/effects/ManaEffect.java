@@ -104,9 +104,20 @@ public class ManaEffect extends SpellAbilityEffect {
                         }
                     }
                 } else {
+                    // More colors still needed than this makes (Command Tower toward {R}{W}{U}): any of them could be the
+                    // one, so the controller chooses among them. Taking the first in the express string's order made {U}
+                    // whatever the player meant, and could leave {R} with nothing to pay it.
+                    byte anyNeeded = 0;
+                    if (colorsNeeded != null && colorsNeeded.length > amount) {
+                        for (String needed : colorsNeeded) {
+                            anyNeeded |= ManaAtom.fromName(needed);
+                        }
+                    }
                     for (int nMana = 0; nMana < amount; nMana++) {
                         String choice = "";
-                        if (colorsNeeded != null && colorsNeeded.length > nMana) { // select from express choices if possible
+                        if (anyNeeded != 0) {
+                            colorOptions = ColorSet.fromMask(fullOptions.getColor() & anyNeeded);
+                        } else if (colorsNeeded != null && colorsNeeded.length > nMana) { // select from express choices if possible
                             colorOptions = ColorSet
                                     .fromMask(fullOptions.getColor() & ManaAtom.fromName(colorsNeeded[nMana]));
                         }
