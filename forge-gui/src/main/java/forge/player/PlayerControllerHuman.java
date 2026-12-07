@@ -2078,14 +2078,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         if (remembered != null) {
             return remembered;
         }
-        final byte result;
-        if (choices.size() > 2) {
-            result = getGui().one(message, choices).getColorMask();
-        } else {
-            final int idxChosen = InputConfirm.confirm(this, CardView.get(c), message, true, choices.stream().map(MagicColor.Color::getTranslatedName).collect(Collectors.toList()))
-                    ? 0 : 1;
-            result = choices.get(idxChosen).getColorMask();
-        }
+        // Always a list, two colors as much as five: a color is chosen as a mode is (getGui().one), never as a yes or
+        // no. Two colors were asked as a confirm with a button each, which read as a question, not a choice.
+        final byte result = getGui().one(message, choices).getColorMask();
 
         macros().addRememberedAction(new ColorChoiceAction(result));
         return result;
