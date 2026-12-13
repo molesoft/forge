@@ -2842,6 +2842,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         final String grayTag = useGrayTag ? "<span style=\"color:gray;\">" : "";
         final String endTag = useGrayTag ? "</span>" : "";
         final CardTypeView type = state.getType();
+        // A face-down state's text is its own: never the card's printed text or deck rules, which belong to the face
+        // under it (manifest, cloak or morph would give that face away to those who may not see it)
+        final boolean faceDown = state.getStateName() == CardStateName.FaceDown;
 
         final StringBuilder sb = new StringBuilder();
 
@@ -2929,7 +2932,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         sb.append(keywordText).append(keywordText.length() > 0 ? linebreak : "");
 
         // DeckRule descriptions (e.g. Rulebreaker) print alongside the card's other rules text.
-        if (getRules() != null) {
+        if (getRules() != null && !faceDown) {
             for (final DeckRule rule : DeckRule.parseAll(getRules().getDeckRules())) {
                 final String desc = rule.getDescription();
                 if (!desc.isEmpty()) {
@@ -2970,8 +2973,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
 
         // Give spellText line breaks for easier reading
-        sb.append(text.replaceAll("\\\\r\\\\n", "\r\n"));
-        sb.append(linebreak);
+        if (!faceDown) {
+            sb.append(text.replaceAll("\\\\r\\\\n", "\r\n"));
+            sb.append(linebreak);
+        }
 
         // Triggered abilities
         for (final Trigger trig : state.getTriggers()) {
