@@ -1276,9 +1276,14 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
     public Collection<PaperCard> getUniqueCards() {
         return uniqueCardsByRules.values();
     }
+    /**
+     * Each card name's face once: the faces stored under their own name. facesByName also holds a face, or a functional
+     * variant of it (a separate face with the same name), under each flavor name (cacheFaceFlavorName), so its values
+     * repeated those names: a name chooser listed "Lightning Bolt" four times, and a random name pick favoured them.
+     */
     @Override
     public Collection<ICardFace> getAllFaces() {
-        return facesByName.values();
+        return streamAllFaces().collect(Collectors.toList());
     }
 
     @Override
@@ -1291,7 +1296,9 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
     }
     @Override
     public Stream<ICardFace> streamAllFaces() {
-        return facesByName.values().stream();
+        return facesByName.entrySet().stream()
+                .filter(e -> e.getKey().equalsIgnoreCase(e.getValue().getName()))
+                .map(Map.Entry::getValue);
     }
 
     public static final Predicate<PaperCard> EDITION_NON_PROMO = paperCard -> {
