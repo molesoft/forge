@@ -1404,6 +1404,34 @@ public class StaticData {
         this.sourceImageForClone = b;
     }
 
+    /**
+     * Whether a card name exists only in digital play: an Alchemy rebalanced card ("A-"), or a card printed only in
+     * online-only sets (Alchemy's own cards and the like). Such a name can't be named in a paper game, where no card
+     * has it. A name with no printing known here isn't counted as digital-only.
+     * <p>
+     * A rebalance is known by its name, as CardPool reads one: "A-" and the name of a card that exists without it. Most
+     * rebalanced scripts are in no edition's [rebalanced] section (A-Alrund's Epiphany), so isRebalanced alone misses them.
+     */
+    public boolean isDigitalOnly(String name) {
+        if (isRebalanced(name)) {
+            return true;
+        }
+        if (name.startsWith("A-") && this.getCommonCards().getFaceByName(name.substring(2)) != null) {
+            return true;
+        }
+        List<PaperCard> printings = this.getCommonCards().getAllCards(name);
+        if (printings.isEmpty()) {
+            return false;
+        }
+        for (PaperCard pc : printings) {
+            CardEdition e = this.editions.get(pc.getEdition());
+            if (e == null || e.getType() != CardEdition.Type.ONLINE) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public boolean isRebalanced(String name) {
         if (!name.startsWith("A-")) {
             return false;

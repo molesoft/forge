@@ -113,7 +113,10 @@ public class CardFactoryUtil {
 
         morphDown.setCardState(cardState);
 
-        morphDown.setDescription("(You may cast this card face down as a 2/2 creature for {3}.)");
+        // Each keyword's own reminder: a disguised card is a 2/2 with ward {2}, which a morph isn't.
+        morphDown.setDescription("Disguise".equals(key)
+                ? "(You may cast this card face down for {3} as a 2/2 creature with ward {2}.)"
+                : "(You may cast this card face down as a 2/2 creature for {3}.)");
         morphDown.setStackDescription(key + " - Creature 2/2");
         morphDown.setCastFaceDown(true);
 

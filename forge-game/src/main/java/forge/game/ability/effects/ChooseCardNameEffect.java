@@ -123,6 +123,10 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
                         cpp = face -> innerCpp.test(face) && !host.getNamedCards().contains(face.getName());
                     }
                 }
+                // Only names a card can have here: never a digital-only one (an Alchemy "A-" card, an Alchemy original),
+                // which a paper game has no card for. For every name chooser alike: a person's, the AI's, a random pick.
+                final Predicate<ICardFace> nameable = cpp;
+                cpp = face -> nameable.test(face) && !StaticData.instance().isDigitalOnly(face.getName());
                 if (randomChoice) {
                     StaticData.instance().ensureAllCardsLoaded();
                     chosen = StaticData.instance().getCommonCards().streamAllFaces()
