@@ -138,6 +138,9 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private EnumMap<AbilityKey, Object> triggeringObjects = AbilityKey.newMap();
     private EnumMap<AbilityKey, Object> replacingObjects = AbilityKey.newMap();
     private final Supplier<List<String>> pipsToReduce = Suppliers.memoize(ArrayList::new);
+    // Replaced, never cleared, by CostAdjustment: a copy of this ability shares these lists until its own next adjust.
+    private List<forge.game.cost.CostChange> costRaises = List.of();
+    private List<forge.game.cost.CostChange> costReductions = List.of();
     private List<AbilitySub> chosenList = null;
     private final Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
     private Card sacrificedAsOffering;
@@ -1597,6 +1600,21 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     // is this a wrapping ability (used by trigger abilities)
     public boolean isWrapper() {
         return false;
+    }
+
+    /** What raised this ability's cost, as last worked out (CostAdjustment.adjust on its Cost): each card's static ability. */
+    public List<forge.game.cost.CostChange> getCostRaises() {
+        return costRaises;
+    }
+    public void setCostRaises(List<forge.game.cost.CostChange> raises) {
+        costRaises = raises;
+    }
+    /** What reduced this ability's cost, as last worked out (CostAdjustment.adjust on its ManaCostBeingPaid). */
+    public List<forge.game.cost.CostChange> getCostReductions() {
+        return costReductions;
+    }
+    public void setCostReductions(List<forge.game.cost.CostChange> reductions) {
+        costReductions = reductions;
     }
 
     public List<String> getPipsToReduce() {

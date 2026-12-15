@@ -37,6 +37,8 @@ public class CostAdjustment {
     public static Cost adjust(final Cost cost, final SpellAbility sa, boolean effect) {
         if (sa.isTrigger() || cost == null || effect) {
             sa.setMaxWaterbend(cost);
+            // Static abilities don't change these costs: nothing raised them (and nothing from an earlier time stays).
+            sa.setCostRaises(List.of());
             return cost;
         }
 
@@ -90,9 +92,11 @@ public class CostAdjustment {
             result.add(inc);
         }
 
+        final List<CostChange> raises = Lists.newArrayList();
         for (final StaticAbility stAb : raiseAbilities) {
-            applyRaiseCostAbility(result, sa, stAb);
+            applyRaiseCostAbility(result, sa, stAb, raises);
         }
+        sa.setCostRaises(raises);
 
         // Reset card state (if changed)
         if (isStateChangeToFaceDown) {
@@ -105,7 +109,7 @@ public class CostAdjustment {
         return result;
     }
 
-    private static void applyRaiseCostAbility(final Cost cost, final SpellAbility sa, final StaticAbility st) {
+    private static void applyRaiseCostAbility(final Cost cost, final SpellAbility sa, final StaticAbility st, final List<CostChange> raises) {
         final Card hostCard = st.getHostCard();
 
         if (!checkRequirement(sa, st)) {
@@ -165,6 +169,9 @@ public class CostAdjustment {
         if (count > 0) {
             Cost part = new Cost(scost, sa.isAbility(), sa.getHostCard().equals(hostCard));
             cost.mergeTo(part, count, sa);
+            Cost added = new Cost(ManaCost.ZERO, sa.isAbility());
+            added.mergeTo(part, count, sa);
+            raises.add(new CostChange(hostCard, added.toSimpleString(), false));
         }
     }
 
@@ -175,6 +182,7 @@ public class CostAdjustment {
             adjustCostByWaterbend(cost, sa, payer, test);
         }
         if (effect || sa.isTrigger() || sa.isReplacementAbility()) {
+            sa.setCostReductions(List.of());
             return true;
         }
 
@@ -227,11 +235,13 @@ public class CostAdjustment {
             cost.subtractManaCost(host.getManaCost());
         }
 
+        final List<CostChange> reductions = Lists.newArrayList();
         while (!reduceAbilities.isEmpty()) {
             StaticAbility choice = activator.getController().chooseSingleStaticAbility(reduceAbilities);
             reduceAbilities.remove(choice);
-            sumGeneric += applyReduceCostAbility(choice, sa, cost, sumGeneric);
+            sumGeneric += applyReduceCostAbility(choice, sa, cost, sumGeneric, reductions);
         }
+        sa.setCostReductions(reductions);
         // need to reduce generic extra because of 2 hybrid mana
         cost.decreaseGenericMana(sumGeneric);
 
@@ -456,7 +466,7 @@ public class CostAdjustment {
      * @param manaCost
      *            a ManaCost
      */
-    private static int applyReduceCostAbility(final StaticAbility staticAbility, final SpellAbility sa, final ManaCostBeingPaid manaCost, int sumReduced) {
+    private static int applyReduceCostAbility(final StaticAbility staticAbility, final SpellAbility sa, final ManaCostBeingPaid manaCost, int sumReduced, final List<CostChange> reductions) {
         //Can't reduce zero cost
         if (manaCost.toString().equals("{0}")) {
             return 0;
@@ -486,15 +496,22 @@ public class CostAdjustment {
         if (staticAbility.hasParam("Color")) {
             final String color = staticAbility.getParam("Color");
             int sumGeneric = 0;
+            final StringBuilder shards = new StringBuilder();
             // might be problematic for weird hybrid combinations
             for (final String cost : color.split(" ")) {
                 if (StringUtils.isNumeric(cost)) {
                     sumGeneric += Integer.parseInt(cost) * value;
                 } else if (staticAbility.hasParam("IgnoreGeneric")) {
                     manaCost.decreaseShard(ManaCostShard.parseNonGeneric(cost), value);
+                    shards.append(Strings.repeat("{" + cost + "}", value));
                 } else {
                     manaCost.subtractManaCost(new ManaCost(Strings.repeat(cost + " ", value)));
+                    shards.append(Strings.repeat("{" + cost + "}", value));
                 }
+            }
+            // The generic part is capped later, with every reduction's together (decreaseGenericMana): this is what was asked.
+            if (sumGeneric > 0 || shards.length() > 0) {
+                reductions.add(new CostChange(hostCard, (sumGeneric > 0 ? "{" + sumGeneric + "}" : "") + shards, true));
             }
             return sumGeneric;
         } else {
@@ -505,7 +522,11 @@ public class CostAdjustment {
 
             final int maxReduction = manaCost.getConvertedManaCost() - minMana - sumReduced;
             if (maxReduction > 0) {
-                return Math.min(value, maxReduction);
+                int reduced = Math.min(value, maxReduction);
+                if (reduced > 0) {
+                    reductions.add(new CostChange(hostCard, "{" + reduced + "}", true));
+                }
+                return reduced;
             }
         }
         return 0;
