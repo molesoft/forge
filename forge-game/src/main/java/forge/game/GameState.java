@@ -301,6 +301,10 @@ public class GameState {
         }
         if (c.isCommander()) {
             newText.append("|IsCommander");
+            int cast = c.getOwner().getCommanderCast(c);
+            if (cast > 0) {
+                newText.append("|CommanderCast:").append(cast);
+            }
         }
         if (c.isRingBearer()) {
             newText.append("|IsRingBearer");
@@ -1373,6 +1377,12 @@ public class GameState {
                     c.setExiledBy(c.getController());
                 } else if (info.startsWith("IsCommander")) {
                     player.addCommander(c);
+                } else if (info.startsWith("CommanderCast:")) {
+                    // How many times this commander was cast from the command zone: its commander tax (after IsCommander).
+                    int cast = Integer.parseInt(info.substring("CommanderCast:".length()));
+                    for (int i = 0; i < cast; i++) {
+                        player.incCommanderCast(c);
+                    }
                 } else if (info.startsWith("IsRingBearer")) {
                     c.setRingBearer(true);
                     player.setRingBearer(c);

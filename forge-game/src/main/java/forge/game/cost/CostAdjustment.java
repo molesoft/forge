@@ -47,6 +47,7 @@ public class CostAdjustment {
         final Game game = activator.getGame();
         Cost result = cost.copy();
         boolean isStateChangeToFaceDown = false;
+        final List<CostChange> raises = Lists.newArrayList();
 
         if (sa.isSpell()) {
             if (sa.isCastFaceDown() && !host.isFaceDown()) {
@@ -60,6 +61,7 @@ public class CostAdjustment {
                 int n = activator.getCommanderCast(host) * 2;
                 if (n > 0) {
                     result.add(new Cost(ManaCost.get(n), false));
+                    raises.add(new CostChange(host, "{" + n + "}", false, CostChange.Kind.COMMANDER_TAX));
                 }
             }
         }
@@ -92,7 +94,6 @@ public class CostAdjustment {
             result.add(inc);
         }
 
-        final List<CostChange> raises = Lists.newArrayList();
         for (final StaticAbility stAb : raiseAbilities) {
             applyRaiseCostAbility(result, sa, stAb, raises);
         }
