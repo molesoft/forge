@@ -2358,7 +2358,14 @@ public class GameAction {
         startGame(lastGameOutcome, null);
     }
     public void startGame(GameOutcome lastGameOutcome, Runnable startGameHook) {
-        Player first = determineFirstTurnPlayer(lastGameOutcome);
+        startGame(lastGameOutcome, null, startGameHook);
+    }
+    /**
+     * @param earlierWinner for a match resumed after games played elsewhere ({@link GameRules#getEarlierWinners}) with
+     *                      no game of its own yet: the last of those games' winner (empty: it had none); else null.
+     */
+    public void startGame(GameOutcome lastGameOutcome, java.util.Optional<forge.game.player.RegisteredPlayer> earlierWinner, Runnable startGameHook) {
+        Player first = determineFirstTurnPlayer(lastGameOutcome, earlierWinner);
 
         GameType gameType = game.getRules().getGameType();
         do {
@@ -2424,7 +2431,7 @@ public class GameAction {
         } while (game.getAge() == GameStage.RestartedByKarn);
     }
 
-    private Player determineFirstTurnPlayer(final GameOutcome lastGameOutcome) {
+    private Player determineFirstTurnPlayer(final GameOutcome lastGameOutcome, final java.util.Optional<forge.game.player.RegisteredPlayer> earlierWinner) {
         // Only cut/coin toss if it's the first game of the match
         Player goesFirst = null;
 
@@ -2456,9 +2463,22 @@ public class GameAction {
             return players.get(0);
         }
 
-        boolean isFirstGame = lastGameOutcome == null;
+        boolean isFirstGame = lastGameOutcome == null && earlierWinner == null;
         if (isFirstGame) {
             goesFirst = Aggregates.random(game.getPlayers());
+        } else if (lastGameOutcome == null) {
+            // Resumed: the earlier game's loser chooses, as after a game of this match (103.1). A game with no winner
+            // has no loser, so a random player chooses, with no coin toss shown: it isn't the match's first game.
+            forge.game.player.RegisteredPlayer winner = earlierWinner.orElse(null);
+            for (Player p : game.getPlayers()) {
+                if (winner != null && p.getRegisteredPlayer() != winner) {
+                    goesFirst = p;
+                    break;
+                }
+            }
+            if (goesFirst == null) {
+                goesFirst = Aggregates.random(game.getPlayers());
+            }
         } else {
             for (Player p : game.getPlayers()) {
                 if (!lastGameOutcome.isWinner(p.getRegisteredPlayer())) {

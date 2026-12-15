@@ -89,7 +89,7 @@ public class Match {
             game.fireEvent(GameEventAnteCardsSelected.fromCards(list));
         }
 
-        game.getAction().startGame(this.lastOutcome, startGameHook);
+        game.getAction().startGame(this.lastOutcome, lastOutcome == null ? earlierLastWinner() : null, startGameHook);
 
         // Typically ante, but also tearing up a blacker lotus
         executeOwnershipChanges(game);
@@ -132,6 +132,19 @@ public class Match {
 
     public GameOutcome getLastOutcome() {
         return lastOutcome;
+    }
+
+    /**
+     * For a match resumed after earlier games ({@link GameRules#getEarlierWinners}): the last earlier game's winner,
+     * {@link Optional#empty} when that game had none, or null when nothing came before (the match's real first game).
+     */
+    private Optional<RegisteredPlayer> earlierLastWinner() {
+        List<String> earlier = rules.getEarlierWinners();
+        if (earlier.isEmpty()) {
+            return null;
+        }
+        String name = earlier.get(earlier.size() - 1);
+        return players.stream().filter(p -> name != null && name.equals(p.getPlayer().getName())).findFirst();
     }
 
     public boolean isMatchOver() {

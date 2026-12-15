@@ -1,5 +1,7 @@
 package forge.game;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -64,6 +66,19 @@ public class GameRules {
     public void setGamesPerMatch(final int gamesPerMatch) {
         this.gamesPerMatch = gamesPerMatch;
         this.gamesToWinMatch = gamesPerMatch / 2 + 1;
+    }
+
+    /**
+     * A match resumed after its earlier games were played elsewhere (a server restart between games): their winners'
+     * lobby names in order, null for a game with no winner. Its first game is then not the match's first: no coin
+     * toss, and the last of those games' loser chooses who plays first (rule 103.1).
+     */
+    private List<String> earlierWinners = Collections.emptyList();
+    public List<String> getEarlierWinners() {
+        return earlierWinners;
+    }
+    public void setEarlierWinners(final List<String> winners) {
+        this.earlierWinners = winners == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(winners));
     }
 
     public boolean useAnte() {
