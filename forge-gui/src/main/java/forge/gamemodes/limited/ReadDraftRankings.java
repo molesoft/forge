@@ -113,12 +113,9 @@ public class ReadDraftRankings {
         }
         // handle split cards
         final String safeName = StringUtils.stripAccents(cardName).replace(" // ", " ");
-        final Double own = rankingIn(edition, safeName);
-        if (own != null) {
-            return own;
-        }
-        // A printing from a set without rankings (a reprint, a special frame, an old set) is ranked as the card is
-        // in the most recent set that ranks it, so bots value a card the same whichever printing it is.
+        // A card ranks as it does in the most recent set that ranks it, whichever printing it is: the printing has
+        // nothing to do with the rank (Firstpick's owner, 2026-12-21). An old printing's own set may rank it too, but
+        // against that set's cards, so a cube's oldest printings would change how bots value them.
         return latestRankings().get(safeName);
     }
 
