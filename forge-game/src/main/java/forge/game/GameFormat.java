@@ -106,10 +106,11 @@ public class GameFormat implements Comparable<GameFormat> {
     /**
      * Rules on the whole deck, on top of which cards are legal. With singleton, a deck holds one copy of each card
      * apart from those that allow more. Its main deck needs at least minMainDeckSize cards, and the points of its
-     * cards in cardPoints must not exceed maxPoints.
+     * cards in cardPoints must not exceed maxPoints. With funnyCards (the file's Funny:true), funny cards are legal in it
+     * (StaticData.isFunny); without, they're legal in no format, whatever sets it lists.
      */
-    public record DeckRules(boolean singleton, int minMainDeckSize, int maxPoints, Map<String, Integer> cardPoints) {
-        public static final DeckRules NONE = new DeckRules(false, 0, 0, Map.of());
+    public record DeckRules(boolean singleton, int minMainDeckSize, int maxPoints, Map<String, Integer> cardPoints, boolean funnyCards) {
+        public static final DeckRules NONE = new DeckRules(false, 0, 0, Map.of(), false);
     }
 
     public GameFormat(final String fName, final Date effectiveDate, final Iterable<String> sets, final List<String> bannedCards,
@@ -167,6 +168,13 @@ public class GameFormat implements Comparable<GameFormat> {
             p = p.and(PaperCardPredicates.IS_UNREBALANCED.negate());
         } else {
             p = p.and(PaperCardPredicates.IS_REBALANCED.negate());
+        }
+
+        // A funny card (an Un-card or playtest card: StaticData.isFunny) is legal in no format, as in paper, unless the
+        // format says Funny:true, as Un-Sets does (firstpick). Listing a funny set isn't enough: Legacy and Vintage list
+        // every Un-set, for the cards in their [eternal] sections, and ban only some of the others by name.
+        if (!deckRules.funnyCards()) {
+            p = p.and(pc -> !StaticData.instance().isFunny(pc));
         }
 
         if (!this.getAllowedSetCodes().isEmpty()) {
@@ -574,8 +582,9 @@ public class GameFormat implements Comparable<GameFormat> {
                 }
             }
             final Boolean singleton = section.getBoolean("singleton");
+            final Boolean funny = section.getBoolean("funny");
             return new DeckRules(singleton != null && singleton, section.getInt("mindecksize"), section.getInt("maxpoints"),
-                    Map.copyOf(cardPoints));
+                    Map.copyOf(cardPoints), funny != null && funny);
         }
 
         /**

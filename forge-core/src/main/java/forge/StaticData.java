@@ -98,16 +98,16 @@ public class StaticData {
         editions.append(new CardEdition.Collection(new CardEdition.Reader(new File(customEditionsFolder), true)));
 
         {
-            if (!loadNonLegalCards) {
-                for (CardEdition e : editions) {
-                    if (e.getType() == CardEdition.Type.FUNNY || e.getBorderColor() == CardEdition.BorderColor.SILVER) {
-                        List<CardEdition.EditionEntry> eternalCards = e.getFunnyEternalCards();
+            // Known whether or not they're loaded (firstpick): with non-legal cards loaded, GameFormat still needs to
+            // know them, as only a format that says Funny:true allows them (isFunny).
+            for (CardEdition e : editions) {
+                if (e.getType() == CardEdition.Type.FUNNY || e.getBorderColor() == CardEdition.BorderColor.SILVER) {
+                    List<CardEdition.EditionEntry> eternalCards = e.getFunnyEternalCards();
 
-                        for (CardEdition.EditionEntry cis : e.getAllCardsInSet()) {
-                            if (eternalCards.contains(cis))
-                                continue;
-                            funnyCards.add(cis.name());
-                        }
+                    for (CardEdition.EditionEntry cis : e.getAllCardsInSet()) {
+                        if (eternalCards.contains(cis))
+                            continue;
+                        funnyCards.add(cis.name());
                     }
                 }
             }
@@ -1412,6 +1412,15 @@ public class StaticData {
      * A rebalance is known by its name, as CardPool reads one: "A-" and the name of a card that exists without it. Most
      * rebalanced scripts are in no edition's [rebalanced] section (A-Alrund's Epiphany), so isRebalanced alone misses them.
      */
+    /**
+     * Whether a card is a funny one: printed in a funny or silver-bordered edition outside its [eternal] section, as an
+     * Un-card or a playtest card is (firstpick). The same cards Forge leaves out without UI_LOAD_NONLEGAL_CARDS; a basic
+     * land is never one. GameFormat treats them as not legal unless the format says Funny:true.
+     */
+    public boolean isFunny(PaperCard card) {
+        return card != null && funnyCards.contains(card.getName()) && !card.getRules().getType().isBasicLand();
+    }
+
     public boolean isDigitalOnly(String name) {
         if (isRebalanced(name)) {
             return true;

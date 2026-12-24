@@ -4,3 +4,4 @@ Type:Archived
 Subtype:Custom
 Order:136
 Sets:UGL, UNH, UST, UND, UNF
+Funny:true
