@@ -29,8 +29,13 @@ public class RearrangeTopOfLibraryEffect extends SpellAbilityEffect {
 
         final StringBuilder ret = new StringBuilder();
         ret.append("Look at the top ");
-        ret.append(numCards);
-        ret.append(" cards of ");
+        // The count only when it can't change before this resolves: a number, or an X paid. This text is written when
+        // the spell is cast, so a count of something on the board went stale: Doomsday's "top 89" counted the library
+        // it then exiles down to five (firstpick)
+        if (countFixed(sa)) {
+            ret.append(numCards).append(" ");
+        }
+        ret.append("cards of ");
         for (final Player p : tgtPlayers) {
             ret.append(Lang.getInstance().getPossesive(p.getName()));
             ret.append(" & ");
@@ -51,6 +56,14 @@ public class RearrangeTopOfLibraryEffect extends SpellAbilityEffect {
         }
 
         return ret.toString();
+    }
+
+    private static boolean countFixed(SpellAbility sa) {
+        String num = sa.getParam("NumCards");
+        if (num == null || num.matches("\\d+")) {
+            return true;
+        }
+        return "Count$xPaid".equals(sa.getSVar(num));
     }
 
     /**
