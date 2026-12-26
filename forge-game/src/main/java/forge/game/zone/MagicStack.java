@@ -167,9 +167,11 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         frozen = false;
         primaryAbility = null;
 
-        // Add all Frozen Abilities onto the stack
+        // Add all Frozen Abilities onto the stack, oldest first, as they would have gone on unfrozen: popping them
+        // reversed them, so storm copies (put on in the order the player chose while the trigger resolved) resolved
+        // in the reverse of that order, and reshuffled on the stack after the last target (firstpick)
         while (!frozenStack.isEmpty()) {
-            final SpellAbilityStackInstance si = frozenStack.pop();
+            final SpellAbilityStackInstance si = frozenStack.remove(0);
             add(si.getSpellAbility(), si);
         }
         // Add all waiting triggers onto the stack
