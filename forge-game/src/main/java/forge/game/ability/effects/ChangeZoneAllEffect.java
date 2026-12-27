@@ -131,6 +131,10 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
 
             Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
             AbilityKey.addCardZoneTableParams(moveParams, triggerList);
+            // Face down as it arrives in exile (GameAction.exileFaceDown); nobody is given a look.
+            if (destination == ZoneType.Exile && sa.hasParam("ExileFaceDown")) {
+                moveParams.put(AbilityKey.ExileFaceDown, List.of());
+            }
 
             if (destination == ZoneType.Battlefield) {
                 moveParams.put(AbilityKey.SimultaneousETB, cards);
@@ -160,9 +164,6 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
                 movedCard = game.getAction().moveTo(destination, c, libraryPos, sa, moveParams);
                 if (destination == ZoneType.Exile) {
                     handleExiledWith(movedCard, sa);
-                }
-                if (sa.hasParam("ExileFaceDown")) {
-                    movedCard.turnFaceDown(true);
                 }
             }
 

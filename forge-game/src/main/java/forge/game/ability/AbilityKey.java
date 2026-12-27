@@ -66,6 +66,12 @@ public enum AbilityKey {
     DividedShieldAmount("DividedShieldAmount"),
     EchoPaid("EchoPaid"),
     EffectOnly("EffectOnly"),
+    /**
+     * A move that exiles the card face down (CR 406.3): the players who may look at it, possibly none. The card is
+     * face down from the moment it's in exile, before static abilities, triggers or events see it (see
+     * GameAction.exileFaceDown), and only if the move really ended in exile.
+     */
+    ExileFaceDown("ExileFaceDown"),
     Enlisted("Enlisted"),
     Exploited("Exploited"),
     Explored("Explored"),

@@ -589,6 +589,10 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
             Card movedCard;
             Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
             AbilityKey.addCardZoneTableParams(moveParams, triggerList);
+            // Face down as it arrives in exile (GameAction.exileFaceDown), with who may look at it.
+            if (destination.equals(ZoneType.Exile) && (sa.hasParam("ExileFaceDown") || sa.hasParam("FaceDown"))) {
+                moveParams.put(AbilityKey.ExileFaceDown, sa.hasParam("WithMayLook") || sa.hasParam("Foretold") ? List.of(activator) : List.of());
+            }
 
             if (destination.equals(ZoneType.Battlefield)) {
                 moveParams.put(AbilityKey.SimultaneousETB, tgtCards);
@@ -762,7 +766,8 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     movedCard.addCounter(cType, cAmount, activator, counterTable);
                 }
 
-                if (sa.hasParam("ExileFaceDown") || sa.hasParam("FaceDown")) {
+                // Exiled face down already, as it arrived; a card a replacement sent elsewhere stays face up.
+                if (!destination.equals(ZoneType.Exile) && sa.hasParam("FaceDown")) {
                     movedCard.turnFaceDown(true);
                 }
                 if (sa.hasParam("Foretold")) {
@@ -1323,6 +1328,10 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
                 moveParams.put(AbilityKey.FoundSearchingLibrary, searchedLibrary);
                 AbilityKey.addCardZoneTableParams(moveParams, triggerList);
+                // Face down as it arrives in exile (GameAction.exileFaceDown), with who may look at it.
+                if (ZoneType.Exile.equals(destination) && sa.hasParam("ExileFaceDown")) {
+                    moveParams.put(AbilityKey.ExileFaceDown, sa.hasParam("WithMayLook") || sa.hasParam("Foretold") ? List.of(sa.getActivatingPlayer()) : List.of());
+                }
 
                 if (destination == null) {
                     movedCard = c;
@@ -1440,10 +1449,6 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     if (destination.equals(ZoneType.Exile) && lastStateBattlefield.contains(c) && source.equals(c)) {
                         // support Wormfang Newt returning itself
                         handleExiledWith(movedCard, sa, lastStateBattlefield.get(c));
-                    }
-
-                    if (sa.hasParam("ExileFaceDown")) {
-                        movedCard.turnFaceDown(true);
                     }
 
                     if (sa.hasParam("Foretold")) {

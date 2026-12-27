@@ -370,6 +370,10 @@ public class DigEffect extends SpellAbilityEffect {
                 for (Card c : movedCards) {
                     Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
                     AbilityKey.addCardZoneTableParams(moveParams, zoneMovements);
+                    // Face down as it arrives in exile (GameAction.exileFaceDown), with who may look at it.
+                    if (destZone1.equals(ZoneType.Exile) && sa.hasParam("ExileFaceDown")) {
+                        moveParams.put(AbilityKey.ExileFaceDown, sa.hasParam("WithMayLook") ? List.of(activator) : List.of());
+                    }
 
                     if (destZone1.isDeck()) {
                         c = game.getAction().moveTo(destZone1, c, libraryPosition, sa, AbilityKey.newMap());
@@ -412,9 +416,6 @@ public class DigEffect extends SpellAbilityEffect {
                         }
                     }
 
-                    if (sa.hasParam("ExileFaceDown")) {
-                        c.turnFaceDown(true);
-                    }
                     if (sa.hasParam("WithMayLook")) {
                         c.addMayLookFaceDownExile(activator);
                     }

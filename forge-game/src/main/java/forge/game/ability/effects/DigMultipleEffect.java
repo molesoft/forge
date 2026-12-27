@@ -1,6 +1,7 @@
 package forge.game.ability.effects;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import com.google.common.collect.Maps;
@@ -128,14 +129,18 @@ public class DigMultipleEffect extends SpellAbilityEffect {
                                     c.setTapped(true);
                                 }
                             }
-                            c = game.getAction().moveTo(zone, c, sa);
+                            // Face down as it arrives in exile (GameAction.exileFaceDown); nobody is given a look.
+                            Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
+                            if (destZone1.equals(ZoneType.Exile) && sa.hasParam("ExileFaceDown")) {
+                                moveParams.put(AbilityKey.ExileFaceDown, List.of());
+                            }
+                            c = game.getAction().moveTo(zone, c, sa, moveParams);
                         }
                         if (!origin.equals(c.getZone().getZoneType())) {
                             table.put(origin, c.getZone().getZoneType(), c);
                         }
-                    }
-
-                    if (sa.hasParam("ExileFaceDown")) {
+                    } else if (sa.hasParam("ExileFaceDown")) {
+                        // moved later, elsewhere: as before
                         c.turnFaceDown(true);
                     }
                     if (sa.hasParam("Imprint")) {

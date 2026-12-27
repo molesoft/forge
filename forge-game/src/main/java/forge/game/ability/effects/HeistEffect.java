@@ -31,6 +31,8 @@ public class HeistEffect extends SpellAbilityEffect {
         moveParams.put(AbilityKey.LastStateGraveyard, sa.getLastStateGraveyard());
         final Card source = sa.getHostCard();
         final Player player = AbilityUtils.getDefinedPlayers(source, sa.getParam("Defined"), sa).get(0);
+        // Face down as it arrives in exile, and its heister may look at it (GameAction.exileFaceDown).
+        moveParams.put(AbilityKey.ExileFaceDown, List.of(player));
         final Game game = player.getGame();
         final Player target = getTargetPlayers(sa).get(0);
         final CardZoneTable triggerList = new CardZoneTable();
@@ -49,8 +51,6 @@ public class HeistEffect extends SpellAbilityEffect {
                 continue;
             }
             Card exiled = game.getAction().moveTo(ZoneType.Exile, chosenCard, sa, moveParams);
-            exiled.turnFaceDown(true);
-            exiled.addMayLookFaceDownExile(player);
             handleExiledWith(exiled, sa);
             heisted.add(exiled);
             triggerList.put(ZoneType.Library, exiled.getZone().getZoneType(), exiled);

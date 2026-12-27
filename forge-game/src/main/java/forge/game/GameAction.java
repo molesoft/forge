@@ -517,11 +517,13 @@ public class GameAction {
                 if (card == c) {
                     storeChangesZoneAll(copied, zoneFrom, zoneTo, params);
                     zoneTo.add(copied, position, toBattlefield ? null : lastKnownInfo); // the modified state of the card is also reported here (e.g. for Morbid + Awaken)
+                    exileFaceDown(copied, zoneTo, params);
                 } else {
                     storeChangesZoneAll(card, zoneFrom, zoneTo, params);
                     zoneTo.add(card, position, CardCopyService.getLKICopy(card));
                     card.setState(CardStateName.Original, false);
                     card.setBackSide(false);
+                    exileFaceDown(card, zoneTo, params);
                     card.updateStateForView();
                 }
                 card.setZone(zoneTo);
@@ -534,6 +536,7 @@ public class GameAction {
             // "enter the battlefield as a copy" - apply code here
             // but how to query for input here and continue later while the callers assume synchronous result?
             zoneTo.add(copied, position, toBattlefield ? null : lastKnownInfo); // the modified state of the card is also reported here (e.g. for Morbid + Awaken)
+            exileFaceDown(copied, zoneTo, params);
             c.setZone(zoneTo);
         }
 
@@ -675,6 +678,27 @@ public class GameAction {
         }
 
         return copied;
+    }
+
+    /**
+     * CR 406.3: a card exiled face down is face down as it arrives in exile. That's before static abilities, triggers
+     * and the zone change event look at it, so none of them sees it face up there, and nothing sends its face out
+     * while it is. Only for a move that asked ([AbilityKey#ExileFaceDown]) and that, after replacement effects, really
+     * put the card in exile: a card a replacement sent elsewhere arrives face up. Replacement effects still saw the
+     * real card before the move (CR 400.6). The players allowed to look may do so from the same moment.
+     */
+    private static void exileFaceDown(Card moved, Zone zoneTo, Map<AbilityKey, Object> params) {
+        if (params == null || !zoneTo.is(ZoneType.Exile) || !params.containsKey(AbilityKey.ExileFaceDown)) {
+            return;
+        }
+        moved.turnFaceDown(true);
+        if (params.get(AbilityKey.ExileFaceDown) instanceof Iterable<?> lookers) {
+            for (Object looker : lookers) {
+                if (looker instanceof Player player) {
+                    moved.addMayLookFaceDownExile(player);
+                }
+            }
+        }
     }
 
     private Card setupStaticEffect(Card copied, SpellAbility cause) {

@@ -2990,14 +2990,16 @@ public class CardFactoryUtil {
                     final Game game = getHostCard().getGame();
                     Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
                     CardZoneTable zoneMovements = AbilityKey.addCardZoneTableParams(moveParams, this);
+                    // Face down as it arrives in exile, and its owner may look at it (CR 702.143a, GameAction.exileFaceDown).
+                    moveParams.put(AbilityKey.ExileFaceDown, List.of(getActivatingPlayer()));
 
                     final Card c = game.getAction().exile(getHostCard(), this, moveParams);
                     zoneMovements.triggerChangesZoneAll(game, this);
 
-                    c.setForetold(true);
-                    c.turnFaceDown(true);
-                    // look at the exiled card
-                    c.addMayLookFaceDownExile(getActivatingPlayer());
+                    // Foretold only if it was exiled (a replacement may have sent it elsewhere).
+                    if (c.isInZone(ZoneType.Exile)) {
+                        c.setForetold(true);
+                    }
 
                     // only done when the card is foretold by the static ability
                     getActivatingPlayer().addForetoldThisTurn();
