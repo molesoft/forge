@@ -1074,13 +1074,16 @@ public class GameAction {
     public boolean hasStaticAbilityAffectingZone(ZoneType zone, StaticAbilityLayer layer) {
         for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.Continuous)) {
-                    continue;
-                }
+                // The cheap tests first: a static's conditions can count the whole board (IsPresent), and most statics
+                // don't affect this layer or zone at all. checkConditions only reads the game, so the order can't
+                // change the answer.
                 if (layer != null && !stAb.getLayers().contains(layer)) {
                     continue;
                 }
-                if (ZoneType.listValueOf(stAb.getParamOrDefault("AffectedZone", ZoneType.Battlefield.toString())).contains(zone)) {
+                if (!ZoneType.listValueOf(stAb.getParamOrDefault("AffectedZone", ZoneType.Battlefield.toString())).contains(zone)) {
+                    continue;
+                }
+                if (stAb.checkConditions(StaticAbilityMode.Continuous)) {
                     return true;
                 }
             }
