@@ -653,9 +653,13 @@ public class PhaseHandler implements IHasForgeLog {
                     }
                 }
 
-                for (final Card attacker : combat.getAttackers()) {
-                    // TODO currently doesn't refund previous attackers (can really only happen if you cancel paying for a creature with an attack requirement that could be satisfied without a tax)
-                    final boolean canAttack = CombatUtil.checkPropagandaEffects(game, attacker, combat, possibleExerters);
+                // Costs that can be given back are asked first, so one refused later is refunded; a cost that can't (a
+                // sacrifice, returning a permanent) is asked last, once nothing after it can make the attack illegal.
+                final List<Card> inOrder = new ArrayList<>(combat.getAttackers());
+                inOrder.sort(Comparator.comparing(c -> !CombatUtil.attackCostUndoable(game, c, combat, possibleExerters)));
+                final List<SpellAbility> paid = new ArrayList<>();
+                for (final Card attacker : inOrder) {
+                    final boolean canAttack = CombatUtil.checkPropagandaEffects(game, attacker, combat, possibleExerters, paid);
 
                     if (!canAttack) {
                         combat.removeFromCombat(attacker);
@@ -669,6 +673,10 @@ public class PhaseHandler implements IHasForgeLog {
                             final String why = "The attack cost for " + attacker + " wasn't paid." + (CombatUtil.ATTACK_INVALID.equals(without) ? "" : " " + without);
                             for (final Player p : getActivePlayers()) {
                                 Objects.requireNonNullElse(p.getDeclaresAttackers(), p).getController().notifyOfValue(null, null, why);
+                            }
+                            // The whole declaration is taken back, the costs already paid included (CR 734.1).
+                            for (final SpellAbility sa : paid) {
+                                CombatUtil.refundAttackCost(sa);
                             }
                             for (Card c : untapFromCancel) {
                                 c.setTapped(false);

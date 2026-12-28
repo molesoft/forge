@@ -27,6 +27,7 @@ import forge.game.cost.Cost;
 import forge.game.cost.CostPart;
 import forge.game.keyword.KeywordInterface;
 import forge.game.phase.PhaseType;
+import forge.game.mana.ManaRefundService;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
@@ -264,6 +265,14 @@ public class CombatUtil {
      *            a {@link forge.game.card.Card} object.
      */
     public static boolean checkPropagandaEffects(final Game game, final Card attacker, final Combat combat, final List<Card> attackersWithOptionalCost) {
+        return checkPropagandaEffects(game, attacker, combat, attackersWithOptionalCost, null);
+    }
+
+    /**
+     * As {@link #checkPropagandaEffects(Game, Card, Combat, List)}, adding the ability that paid a cost to {@code paid},
+     * so a declaration refused afterwards can refund it ({@link #refundAttackCost}).
+     */
+    public static boolean checkPropagandaEffects(final Game game, final Card attacker, final Combat combat, final List<Card> attackersWithOptionalCost, final List<SpellAbility> paid) {
         final Cost attackCost = getAttackCost(game, attacker,  combat.getDefenderByAttacker(attacker), attackersWithOptionalCost);
         if (attackCost == null) {
             return true;
@@ -277,8 +286,32 @@ public class CombatUtil {
         fakeSA.setPayCosts(attackCost);
         // prevent recalculating X
         fakeSA.setSVar("X", "0");
-        return attacker.getController().getController().payCombatCost(attacker, attackCost, fakeSA,
+        final boolean payed = attacker.getController().getController().payCombatCost(attacker, attackCost, fakeSA,
                 "Pay additional cost to declare " + attacker + " an attacker");
+        if (payed && paid != null) {
+            paid.add(fakeSA);
+        }
+        return payed;
+    }
+
+    /**
+     * Gives back an attack cost paid for a declaration that turned out illegal (CR 734.1: the whole action is reversed,
+     * payments included): mana to where it came from, the mana abilities that made it undone where they can be. A cost
+     * that can't be undone (a sacrifice) stays paid; the declaration asks those last (see PhaseHandler).
+     */
+    public static void refundAttackCost(final SpellAbility paid) {
+        final Cost cost = paid.getPayCosts();
+        if (cost == null || !cost.isUndoable()) {
+            return;
+        }
+        cost.refundPaidCost(paid.getHostCard());
+        new ManaRefundService(paid).refundManaPaid();
+    }
+
+    /** Whether the attack cost {@code attacker} would have now can be given back in full (none counts as yes). */
+    public static boolean attackCostUndoable(final Game game, final Card attacker, final Combat combat, final List<Card> attackersWithOptionalCost) {
+        final Cost cost = getAttackCost(game, attacker, combat.getDefenderByAttacker(attacker), attackersWithOptionalCost);
+        return cost == null || cost.isUndoable();
     }
 
     public static Cost getAttackCost(final Game game, final Card attacker, final GameEntity defender) {
