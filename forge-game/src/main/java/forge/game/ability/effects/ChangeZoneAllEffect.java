@@ -61,7 +61,8 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
         PlayerCollection tgtPlayers = getTargetPlayers(sa);
         final Game game = sa.getActivatingPlayer().getGame();
 
-        if ((!sa.usesTargeting() && !sa.hasParam("Defined")) || sa.hasParam("UseAllOriginZones")) {
+        final boolean everyPlayer = (!sa.usesTargeting() && !sa.hasParam("Defined")) || sa.hasParam("UseAllOriginZones");
+        if (everyPlayer) {
             cards = new CardCollection(game.getCardsIn(origin));
             tgtPlayers = game.getPlayers();
         } else {
@@ -116,6 +117,9 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
         }
 
         final CardZoneTable triggerList = CardZoneTable.getSimultaneousInstance(sa);
+        // Whose libraries a Shuffle shuffles, when no players are defined: the owners of the cards moved (a library is
+        // always its owner's), not every player (Burning-Rune Demon shuffled every opponent's library too).
+        final PlayerCollection owners = new PlayerCollection();
 
         for (final Card c : cards) {
             final Zone originZone = game.getZoneOf(c);
@@ -168,6 +172,7 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
             }
 
             if (!movedCard.getZone().equals(originZone)) {
+                owners.add(c.getOwner());
                 if (remember != null && (remember.equalsIgnoreCase("True") ||
                         movedCard.isValid(remember, sa.getActivatingPlayer(), source, sa))) {
                     if (!source.isRemembered(movedCard)) {
@@ -211,10 +216,33 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
         // that library is shuffled even if there are no objects in that set. 
         if (sa.hasParam("Shuffle")) {
             //TODO: If destination zone is some other kind of deck like a planar deck, shuffle that instead.
-            for (Player p : tgtPlayers) {
+            for (Player p : shuffled(sa, everyPlayer, tgtPlayers, owners)) {
                 p.shuffle(sa);
             }
         }
     }
 
+    /**
+     * The players whose libraries a Shuffle shuffles. Defined or targeted players: those. Otherwise, a ChangeType with no
+     * player in it ("Card", "Creature": Timetwister, Warp World) is every player's set, each shuffled even if empty
+     * (CR 701.20d). One that names whose cards ("Card.YouOwn", "Card.IsRemembered", "Permanent.RememberedPlayerOwn")
+     * shuffles the owners of the cards moved, and the activator when it says You, empty or not (CR 701.20d).
+     */
+    private static PlayerCollection shuffled(SpellAbility sa, boolean everyPlayer, PlayerCollection tgtPlayers, PlayerCollection owners) {
+        final String type = sa.getParamOrDefault("ChangeType", "Card");
+        if (!everyPlayer || !WHOSE.matcher(type).find()) {
+            return tgtPlayers;
+        }
+        final PlayerCollection players = new PlayerCollection();
+        for (Player p : tgtPlayers) {
+            if (owners.contains(p) || (YOU.matcher(type).find() && p.equals(sa.getActivatingPlayer()))) {
+                players.add(p);
+            }
+        }
+        return players;
+    }
+
+    /** A ChangeType that says whose cards: You, Opp, Own, Ctrl, Remembered, Imprinted, Targeted, Chosen player, Other, Noted. */
+    private static final java.util.regex.Pattern WHOSE = java.util.regex.Pattern.compile("You|Opp|Own|Ctrl|Remembered|Imprinted|Targeted|ChosenPlayer|Other|Noted");
+    private static final java.util.regex.Pattern YOU = java.util.regex.Pattern.compile("You");
 }
