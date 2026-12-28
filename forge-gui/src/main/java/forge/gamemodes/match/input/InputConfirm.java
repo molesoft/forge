@@ -102,6 +102,11 @@ public class InputConfirm extends InputSyncronizedBase {
          this.card = card0;
      }
 
+    /** The ability this confirm asks about, when Forge gave one (a trigger's "use this?" question). Read only. */
+    public final SpellAbility getSpellAbility() {
+        return sa;
+    }
+
      /** {@inheritDoc} */
     @Override
     protected final void showMessage() {
