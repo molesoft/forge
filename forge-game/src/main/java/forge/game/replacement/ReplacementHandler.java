@@ -261,13 +261,88 @@ public class ReplacementHandler {
         }
 
         ReplacementEffect chosenRE;
+        final Object affected = runParams.get(AbilityKey.Affected);
         // "can't" is never a choice
         if (layer == ReplacementLayer.CantHappen) {
             chosenRE = possibleReplacers.get(0);
         } else {
-            chosenRE = decider.getController().chooseSingleReplacementEffect(possibleReplacers);
+            chosenRE = chooseReplacement(decider, possibleReplacers, affected);
         }
+        chosenFirst.push(org.apache.commons.lang3.tuple.Pair.of(affected, kindOf(chosenRE)));
+        try {
+            return runChosen(event, runParams, decider, possibleReplacers, chosenRE);
+        } finally {
+            chosenFirst.pop();
+        }
+    }
 
+    /**
+     * The kinds of replacement chosen first for an object while its event is still being replaced, latest first: the
+     * same kind is applied again without asking until none of it is left ([chooseReplacement]).
+     */
+    private final Deque<org.apache.commons.lang3.tuple.Pair<Object, String>> chosenFirst = new ArrayDeque<>();
+
+    /**
+     * The replacement [decider] applies next, of [possibleReplacers]. Effects of one kind ([kindOf]) are interchangeable,
+     * so they're offered once and never ordered among themselves: with only one kind there's nothing to ask (owner,
+     * 2026-12-27: Oracle of Mul Daya into eight Frozen Aethers asked "Choose 1 to 8" for every land), and once the
+     * player has put a kind first for [affected], the rest of that kind follow it without asking again.
+     */
+    private ReplacementEffect chooseReplacement(final Player decider, final List<ReplacementEffect> possibleReplacers, final Object affected) {
+        final Map<String, ReplacementEffect> byKind = new LinkedHashMap<>();
+        for (final ReplacementEffect re : possibleReplacers) {
+            byKind.putIfAbsent(kindOf(re), re);
+        }
+        if (byKind.size() == 1) {
+            return possibleReplacers.get(0);
+        }
+        if (affected != null) {
+            for (final org.apache.commons.lang3.tuple.Pair<Object, String> first : chosenFirst) {
+                if (first.getLeft() == affected && byKind.containsKey(first.getRight())) {
+                    return byKind.get(first.getRight());
+                }
+            }
+        }
+        return decider.getController().chooseSingleReplacementEffect(new ArrayList<>(byKind.values()));
+    }
+
+    /**
+     * What [re] does, for telling interchangeable effects apart: copies of one card (its name, controller, text,
+     * parameters, SVars, counters and choices, so two shields of different amounts differ), or any effect that only
+     * makes the card enter tapped, which gives the same result whichever applies first.
+     */
+    static String kindOf(final ReplacementEffect re) {
+        final SpellAbility sa = re.getOverridingAbility();
+        if (sa != null && !re.hasParam("Optional") && sa.getApi() == ApiType.Tap && sa.hasParam("ETB")
+                && "ReplacedCard".equals(sa.getParam("Defined")) && sa.getSubAbility() == null
+                && "Updated".equals(re.getParam("ReplacementResult"))) {
+            return "enters tapped";
+        }
+        final Card host = re.getHostCard();
+        final char d = (char) 5;
+        final StringBuilder kind = new StringBuilder();
+        kind.append(host.getName()).append(d)
+            .append(host.getController() == null ? "" : String.valueOf(host.getController().getId())).append(d)
+            .append(re.getDescription()).append(d)
+            .append(new TreeMap<>(re.getMapParams())).append(d)
+            .append(new TreeMap<>(host.getSVars())).append(d)
+            .append(new TreeMap<>(re.getSVars())).append(d)
+            .append(host.getCounters()).append(d)
+            .append(host.getChosenColors()).append(d)
+            .append(host.getChosenType()).append(d)
+            .append(host.getChosenPlayer() == null ? "" : String.valueOf(host.getChosenPlayer().getId())).append(d)
+            .append(host.getChosenNumber()).append(d)
+            .append(host.getNamedCards()).append(d);
+        for (final Card c : host.getChosenCards()) kind.append(c.getId()).append(',');
+        kind.append(d);
+        for (final Object o : host.getRemembered()) kind.append(o instanceof GameEntity e ? e.getId() : String.valueOf(o)).append(',');
+        kind.append(d);
+        for (final Card c : host.getImprintedCards()) kind.append(c.getId()).append(',');
+        return kind.toString();
+    }
+
+    private ReplacementResult runChosen(final ReplacementType event, final Map<AbilityKey, Object> runParams, final Player decider,
+                                        final List<ReplacementEffect> possibleReplacers, final ReplacementEffect chosenRE) {
         possibleReplacers.remove(chosenRE);
 
         chosenRE.setHasRun(true);
@@ -700,7 +775,7 @@ public class ReplacementHandler {
 
             List<ReplacementEffect> possibleReplacers = new ArrayList<>(replaceCandidateMap.keySet());
             // TODO should be able to choose different order for each entity
-            ReplacementEffect chosenRE = decider.getController().chooseSingleReplacementEffect(possibleReplacers);
+            ReplacementEffect chosenRE = chooseReplacement(decider, possibleReplacers, null);
             List<Map<AbilityKey, Object>> runParamList = replaceCandidateMap.get(chosenRE);
 
             if (!executedDamageMap.containsKey(chosenRE)) {
