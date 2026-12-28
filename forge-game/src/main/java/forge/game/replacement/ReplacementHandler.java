@@ -260,20 +260,45 @@ public class ReplacementHandler {
             return ReplacementResult.NotReplaced;
         }
 
-        ReplacementEffect chosenRE;
         final Object affected = runParams.get(AbilityKey.Affected);
-        // "can't" is never a choice
-        if (layer == ReplacementLayer.CantHappen) {
-            chosenRE = possibleReplacers.get(0);
-        } else {
-            chosenRE = chooseReplacement(decider, possibleReplacers, affected);
-        }
-        chosenFirst.push(org.apache.commons.lang3.tuple.Pair.of(affected, kindOf(chosenRE)));
+        beginEvent();
         try {
-            return runChosen(event, runParams, decider, possibleReplacers, chosenRE);
+            final ReplacementEffect chosenRE;
+            // "can't" is never a choice
+            if (layer == ReplacementLayer.CantHappen) {
+                chosenRE = possibleReplacers.get(0);
+            } else {
+                chosenRE = chooseReplacement(decider, possibleReplacers, affected);
+            }
+            chosenFirst.push(org.apache.commons.lang3.tuple.Pair.of(affected, kindOf(chosenRE)));
+            try {
+                return runChosen(event, runParams, decider, possibleReplacers, chosenRE);
+            } finally {
+                chosenFirst.pop();
+            }
         } finally {
-            chosenFirst.pop();
+            endEvent();
         }
+    }
+
+    private int eventDepth;
+    private Object eventToken;
+
+    private void beginEvent() {
+        if (eventDepth++ == 0) eventToken = new Object();
+    }
+
+    private void endEvent() {
+        if (--eventDepth == 0) eventToken = null;
+    }
+
+    /**
+     * The event whose replacements are being applied now, and those it leads to, or null between events: the same object
+     * until the outermost one is done. A player's order for the effects is kept for it, so one answer covers the rest
+     * of the event without asking again, and the next event asks fresh.
+     */
+    public Object currentEvent() {
+        return eventToken;
     }
 
     /**
@@ -760,6 +785,8 @@ public class ReplacementHandler {
         // Next, handle replacement effects in APNAP order
         // Handle "Prevented this way" and abilities like "Phantom Nomad", by buffer the replaced SA
         // and only run them after all prevention and redirection effects are processed.
+        beginEvent();
+        try {
         while (true) {
             Player decider = null;
             Map<ReplacementEffect, List<Map<AbilityKey, Object>>> replaceCandidateMap = null;
@@ -915,6 +942,9 @@ public class ReplacementHandler {
             }
             chosenRE.setHasRun(false);
             replaceCandidateMap.remove(chosenRE);
+        }
+        } finally {
+            endEvent();
         }
 
         replaceDamageList.clear();

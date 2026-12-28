@@ -2167,6 +2167,8 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     // Mutated from game thread on replacement prompts; cleared from Netty thread via YieldUpdate.ClearAbilityOrders.
     private final Map<String, List<Integer>> orderedReplacementLookup = Maps.newConcurrentMap();
     private final Set<String> rememberedReplacementKeys = Sets.newConcurrentHashSet();
+    /** The orders this player gave during the replacement event that's still going on ([ReplacementHandler#currentEvent]). */
+    private final Map<String, Object> replacementOrderEvents = Maps.newConcurrentMap();
 
     @Override
     public ReplacementEffect chooseSingleReplacementEffect(final List<ReplacementEffect> possibleReplacers) {
@@ -2189,6 +2191,11 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         }
         if (savedOrder != null) {
             if (rememberedReplacementKeys.contains(replacementLookupKey)) {
+                return possibleReplacers.get(savedOrder.get(0));
+            }
+            // An order given for this event, for every effect still to apply, covers the rest of it without asking again.
+            final Object event = getGame().getReplacementHandler().currentEvent();
+            if (event != null && replacementOrderEvents.get(replacementLookupKey) == event && savedOrder.size() == possibleReplacers.size()) {
                 return possibleReplacers.get(savedOrder.get(0));
             }
             if (savedOrder.size() == 1) {
@@ -2259,6 +2266,12 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             }
 
             orderedReplacementLookup.put(suffixKey, suffixOrder);
+            final Object event = getGame().getReplacementHandler().currentEvent();
+            if (event != null) {
+                replacementOrderEvents.put(suffixKey, event);
+            } else {
+                replacementOrderEvents.remove(suffixKey);
+            }
             if (rememberDecision) {
                 rememberedReplacementKeys.add(suffixKey);
             } else {
@@ -4008,6 +4021,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             rememberedKeys.clear();
             orderedReplacementLookup.clear();
             rememberedReplacementKeys.clear();
+            replacementOrderEvents.clear();
             return;
         }
         if (yieldController.apply(update)) {
