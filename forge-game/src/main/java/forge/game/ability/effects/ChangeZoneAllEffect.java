@@ -226,7 +226,9 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
      * The players whose libraries a Shuffle shuffles. Defined or targeted players: those. Otherwise, a ChangeType with no
      * player in it ("Card", "Creature": Timetwister, Warp World) is every player's set, each shuffled even if empty
      * (CR 701.20d). One that names whose cards ("Card.YouOwn", "Card.IsRemembered", "Permanent.RememberedPlayerOwn")
-     * shuffles the owners of the cards moved, and the activator when it says You, empty or not (CR 701.20d).
+     * shuffles the owners of the cards moved, and always the activator, even with nothing moved (CR 701.20d): a
+     * "search your library ... then shuffle" often moves every found card earlier with NoShuffle and leaves this
+     * closing line nothing to move (Thorn, 2026-12-28: Verdant Mastery), and that searched library must still be shuffled.
      */
     private static PlayerCollection shuffled(SpellAbility sa, boolean everyPlayer, PlayerCollection tgtPlayers, PlayerCollection owners) {
         final String type = sa.getParamOrDefault("ChangeType", "Card");
@@ -235,7 +237,7 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
         }
         final PlayerCollection players = new PlayerCollection();
         for (Player p : tgtPlayers) {
-            if (owners.contains(p) || (YOU.matcher(type).find() && p.equals(sa.getActivatingPlayer()))) {
+            if (owners.contains(p) || p.equals(sa.getActivatingPlayer())) {
                 players.add(p);
             }
         }
@@ -244,5 +246,4 @@ public class ChangeZoneAllEffect extends SpellAbilityEffect {
 
     /** A ChangeType that says whose cards: You, Opp, Own, Ctrl, Remembered, Imprinted, Targeted, Chosen player, Other, Noted. */
     private static final java.util.regex.Pattern WHOSE = java.util.regex.Pattern.compile("You|Opp|Own|Ctrl|Remembered|Imprinted|Targeted|ChosenPlayer|Other|Noted");
-    private static final java.util.regex.Pattern YOU = java.util.regex.Pattern.compile("You");
 }
