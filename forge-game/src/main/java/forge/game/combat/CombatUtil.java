@@ -295,7 +295,7 @@ public class CombatUtil {
     }
 
     /**
-     * Gives back an attack cost paid for a declaration that turned out illegal (CR 734.1: the whole action is reversed,
+     * Gives back an attack or block cost paid for a declaration that turned out illegal (CR 734.1: the whole action is reversed,
      * payments included): mana to where it came from, the mana abilities that made it undone where they can be. A cost
      * that can't be undone (a sacrifice) stays paid; the declaration asks those last (see PhaseHandler).
      */
@@ -364,6 +364,11 @@ public class CombatUtil {
     }
 
     public static boolean payRequiredBlockCosts(Game game, Card blocker, Card attacker) {
+        return payRequiredBlockCosts(game, blocker, attacker, null);
+    }
+
+    /** As {@link #payRequiredBlockCosts(Game, Card, Card)}, adding the ability that paid to {@code paid}, for {@link #refundAttackCost}. */
+    public static boolean payRequiredBlockCosts(Game game, Card blocker, Card attacker, final List<SpellAbility> paid) {
         Cost blockCost = getBlockCost(game, blocker, attacker);
         if (blockCost == null) {
             return true;
@@ -373,7 +378,11 @@ public class CombatUtil {
         fakeSA.setCardState(blocker.getCurrentState());
         fakeSA.setPayCosts(blockCost);
         fakeSA.setSVar("X", "0");
-        return blocker.getController().getController().payCombatCost(blocker, blockCost, fakeSA, "Pay cost to declare " + blocker + " a blocker. ");
+        final boolean payed = blocker.getController().getController().payCombatCost(blocker, blockCost, fakeSA, "Pay cost to declare " + blocker + " a blocker. ");
+        if (payed && paid != null) {
+            paid.add(fakeSA);
+        }
+        return payed;
     }
 
     public static Cost getBlockCost(Game game, Card blocker, Card attacker) {

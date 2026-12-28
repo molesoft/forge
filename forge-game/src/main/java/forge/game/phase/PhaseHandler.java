@@ -810,10 +810,12 @@ public class PhaseHandler implements IHasForgeLog {
             } while (teamError != null);
 
             // Handles removing cards like Mogg Flunkies from combat if group block didn't occur
+            // The block costs each blocker paid, given back if it's taken out below (CR 509.1, 734.1).
+            final Map<Card, List<SpellAbility>> blockPaid = Maps.newHashMap();
             for (Card blocker : CardLists.filterControlledBy(combat.getAllBlockers(), defendingTeam)) {
                 final List<Card> attackers = combat.getAttackersBlockedBy(blocker);
                 for (Card attacker : attackers) {
-                    boolean hasPaid = CombatUtil.payRequiredBlockCosts(game, blocker, attacker);
+                    boolean hasPaid = CombatUtil.payRequiredBlockCosts(game, blocker, attacker, blockPaid.computeIfAbsent(blocker, k -> new ArrayList<>()));
 
                     if (!hasPaid) {
                         combat.removeBlockAssignment(attacker, blocker);
@@ -848,6 +850,10 @@ public class PhaseHandler implements IHasForgeLog {
                     }
                     if (removeBlocker) {
                         combat.undoBlockingAssignment(c);
+                        for (final SpellAbility sa : blockPaid.getOrDefault(c, List.of())) {
+                            CombatUtil.refundAttackCost(sa);
+                        }
+                        blockPaid.remove(c);
                         reachedSteadyState = false;
                     }
                 }
