@@ -333,8 +333,11 @@ public class ReplacementHandler {
 
     /**
      * What [re] does, for telling interchangeable effects apart: copies of one card (its name, controller, text,
-     * parameters, SVars, counters and choices, so two shields of different amounts differ), or any effect that only
-     * makes the card enter tapped, which gives the same result whichever applies first.
+     * parameters, SVars, counters and choices, so two shields of different amounts differ) whose hosts are in the same
+     * state, or any effect that only makes the card enter tapped, which gives the same result whichever applies first.
+     * The host's state counts because an effect may act on its own host (Thorn, 2026-12-28: two Palisade Giants, one
+     * already damaged, are a real choice of which takes the damage): its zone, damage, power and toughness, tapped,
+     * sick, token, face down, phased out, what's attached to it and what it's attached to.
      */
     static String kindOf(final ReplacementEffect re) {
         final SpellAbility sa = re.getOverridingAbility();
@@ -363,6 +366,11 @@ public class ReplacementHandler {
         for (final Object o : host.getRemembered()) kind.append(o instanceof GameEntity e ? e.getId() : String.valueOf(o)).append(',');
         kind.append(d);
         for (final Card c : host.getImprintedCards()) kind.append(c.getId()).append(',');
+        kind.append(d).append(host.getZone() == null ? "" : host.getZone().getZoneType()).append(d)
+            .append(host.getDamage()).append(d).append(host.getNetPower()).append(d).append(host.getNetToughness()).append(d)
+            .append(host.isTapped()).append(host.isSick()).append(host.isToken()).append(host.isFaceDown()).append(host.isPhasedOut()).append(d);
+        for (final Card c : host.getAttachedCards()) kind.append(c.getId()).append(',');
+        kind.append(d).append(host.getEntityAttachedTo() == null ? "" : String.valueOf(host.getEntityAttachedTo().getId()));
         return kind.toString();
     }
 
