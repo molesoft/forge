@@ -378,6 +378,142 @@ public class AttackConstraints {
     }
 
     /**
+     * Why {@link #countViolations} finds this attack refused, in words a player can read, for an attack
+     * {@link CombatUtil#validateAttackers} refuses: a restriction it breaks, or a requirement it meets less well than
+     * the best legal attack does. The first one found, kept short to read on a phone: the next shows once it's fixed.
+     * Null when no cause can be named for certain.
+     */
+    public final String explainViolations(final Map<Card, GameEntity> attackers) {
+        final List<String> why = Lists.newArrayList();
+
+        // Restrictions: any one refuses the attack (countViolations: -1).
+        for (final GameEntity defender : possibleDefenders) {
+            final Integer max = globalRestrictions.getDefenderMax().get(defender);
+            final long count = attackers.values().stream().filter(defender::equals).count();
+            if (max != null && count > max) {
+                why.add(max == 0 ? "No creatures can attack " + defender + "."
+                        : "No more than " + creatures(max) + " can attack " + defender + ".");
+            }
+        }
+        final Integer max = globalRestrictions.getMax();
+        if (why.isEmpty() && max != null && attackers.size() > max) {
+            why.add(max == 0 ? "No creatures can attack." : "No more than " + creatures(max) + " can attack.");
+        }
+        for (final Entry<Card, GameEntity> attack : attackers.entrySet()) {
+            final AttackRestriction restriction = restrictions.get(attack.getKey());
+            if (restriction == null) {
+                continue;
+            }
+            final String name = attack.getKey().toString();
+            if (!restriction.canAttack(attack.getValue())) {
+                why.add(name + " can't attack " + attack.getValue() + ".");
+            }
+            for (final AttackRestrictionType type : restriction.getViolation(attackers)) {
+                why.add(name + restrictionWords(type));
+            }
+        }
+        if (!why.isEmpty()) {
+            return why.get(0);
+        }
+        if (countViolations(attackers) == -1) {
+            return null; // refused by a restriction there are no words for here: not certain
+        }
+
+        // Requirements: the attack meets fewer than the best legal attack does.
+        final Map<Card, GameEntity> best = getLegalAttackers().getLeft();
+        for (final Card possibleAttacker : possibleAttackers) {
+            final AttackRequirement requirement = requirements.get(possibleAttacker);
+            if (requirement == null || !requirement.hasRequirement()) {
+                continue;
+            }
+            final GameEntity mine = attackers.get(possibleAttacker);
+            final GameEntity theirs = best.get(possibleAttacker);
+            if (requirement.countViolations(mine, attackers) <= requirement.countViolations(theirs, best)) {
+                continue;
+            }
+            final String name = possibleAttacker.toString();
+            if (mine == null) {
+                if (theirs != null) {
+                    final GameEntity only = onlyMostRequired(requirement);
+                    why.add(name + " must attack" + (only != null ? " " + only : "") + forcedBy(possibleAttacker) + ".");
+                }
+                continue;
+            }
+            // Attacking, but where it's less required, or without a creature it makes attack too.
+            final GameEntity only = onlyMostRequired(requirement);
+            if (only != null && !only.equals(mine) && only.equals(theirs)) {
+                why.add(name + " must attack " + only + forcedBy(possibleAttacker) + ".");
+            }
+            // As AttackRequirement counts it: one that could attack, at no cost, isn't.
+            for (final Card mustAttack : requirement.getCausesToAttack().keySet()) {
+                if (!attackers.containsKey(mustAttack) && CombatUtil.canAttack(mustAttack)
+                        && CombatUtil.getAttackCost(mustAttack.getGame(), mustAttack, mine) == null) {
+                    why.add(mustAttack + " must attack.");
+                }
+            }
+        }
+        for (final Entry<Player, Multimap<GameEntity, StaticAbility>> requirementsOf : playerRequirements.entrySet()) {
+            final Player player = requirementsOf.getKey();
+            final Multimap<StaticAbility, GameEntity> inverted = MultimapBuilder.hashKeys().arrayListValues().build();
+            for (final Collection<GameEntity> defenders : Multimaps.invertFrom(requirementsOf.getValue(), inverted).asMap().values()) {
+                if (!attacksAny(attackers, player, defenders) && attacksAny(best, player, defenders)) {
+                    why.add(player + " must attack " + defenders.stream().map(Object::toString).collect(Collectors.joining(" or "))
+                            + " with at least one creature.");
+                }
+            }
+        }
+        return why.isEmpty() ? null : why.get(0);
+    }
+
+    /**
+     * " (Card)" for the one other card that makes [attacker] attack, when that's certain: one static ability's host,
+     * not the attacker itself, and no goad (whose source is a player). Otherwise "".
+     */
+    private static String forcedBy(final Card attacker) {
+        if (attacker.isGoaded()) {
+            return "";
+        }
+        final List<Card> sources = StaticAbilityMustAttack.sourcesMustAttack(attacker);
+        return sources.size() == 1 && !sources.get(0).equals(attacker) ? " (" + sources.get(0) + ")" : "";
+    }
+
+    private static String creatures(final int n) {
+        return n == 1 ? "1 creature" : n + " creatures";
+    }
+
+    /** The rest of a restriction's keyword after CARDNAME, as {@link AttackRestriction} reads it. */
+    private static String restrictionWords(final AttackRestrictionType type) {
+        switch (type) {
+            case ONLY_ALONE: return " can only attack alone.";
+            case NEED_GREATER_POWER: return " can't attack unless a creature with greater power also attacks.";
+            case NEED_BLACK_OR_GREEN: return " can't attack unless a black or green creature also attacks.";
+            case NOT_ALONE: return " can't attack alone.";
+            case NEED_TWO_OTHERS: return " can't attack unless at least two other creatures attack.";
+            default: return " can't attack.";
+        }
+    }
+
+    /**
+     * The one defender [requirement] asks for more than any other, or null if none or several. With one defender
+     * there's nothing to tell "attack" from "attack that one", so it's null too.
+     */
+    private static GameEntity onlyMostRequired(final AttackRequirement requirement) {
+        final List<Pair<GameEntity, Integer>> sorted = requirement.getSortedRequirements();
+        if (sorted.size() < 2) {
+            return null;
+        }
+        final int top = sorted.get(sorted.size() - 1).getRight();
+        if (sorted.get(sorted.size() - 2).getRight() == top) {
+            return null;
+        }
+        return top > 0 ? sorted.get(sorted.size() - 1).getLeft() : null;
+    }
+
+    private static boolean attacksAny(final Map<Card, GameEntity> attackers, final Player player, final Collection<GameEntity> defenders) {
+        return attackers.entrySet().stream().anyMatch(e -> e.getKey().getController().equals(player) && defenders.contains(e.getValue()));
+    }
+
+    /**
      * @param attackers
      *            a {@link Map} of each attacking {@link Card} to the
      *            {@link GameEntity} it's attacking.

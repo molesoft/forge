@@ -16,6 +16,36 @@ import com.google.common.collect.MultimapBuilder;
 
 public class StaticAbilityMustAttack {
 
+    /**
+     * The cards whose static abilities make [attacker] attack, read as {@link #entitiesMustAttack} reads them: each
+     * ability that applies to it and leaves it something to attack. For saying why an attack is refused, never for
+     * deciding one.
+     */
+    public static List<Card> sourcesMustAttack(final Card attacker) {
+        final List<Card> sources = new ArrayList<>();
+        final Game game = attacker.getGame();
+        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+            for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                if (!stAb.checkConditions(StaticAbilityMode.MustAttack) || !stAb.matchesValidParam("ValidCreature", attacker)) {
+                    continue;
+                }
+                boolean applies = !stAb.hasParam("MustAttack");
+                if (!applies) {
+                    for (GameEntity e : AbilityUtils.getDefinedEntities(stAb.getHostCard(), stAb.getParam("MustAttack"), stAb)) {
+                        final Player owner = e instanceof Player p ? p : e instanceof Card c ? c.getController() : null;
+                        if (owner == null || !game.getPhaseHandler().isPlayerTurn(owner)) {
+                            applies = true;
+                        }
+                    }
+                }
+                if (applies && !sources.contains(ca)) {
+                    sources.add(ca);
+                }
+            }
+        }
+        return sources;
+    }
+
     public static List<GameEntity> entitiesMustAttack(final Card attacker) {
         final List<GameEntity> entityList = new ArrayList<>();
         final Game game = attacker.getGame();

@@ -619,8 +619,10 @@ public class PhaseHandler implements IHasForgeLog {
 
                 success = CombatUtil.validateAttackers(combat);
                 if (!success) {
+                    // Why, worked out only on a refusal: the player sees what to change.
+                    final String why = CombatUtil.validateAttackersReason(combat);
                     for (final Player attacker : getActivePlayers()) {
-                        Objects.requireNonNullElse(attacker.getDeclaresAttackers(), attacker).getController().notifyOfValue(null, null, "Attack declaration invalid");
+                        Objects.requireNonNullElse(attacker.getDeclaresAttackers(), attacker).getController().notifyOfValue(null, null, why);
                     }
                     continue;
                 }
@@ -662,6 +664,12 @@ public class PhaseHandler implements IHasForgeLog {
                         }
                         success = CombatUtil.validateAttackers(combat);
                         if (!success) {
+                            // The attack without it isn't allowed either: say so, as for any refused attack.
+                            final String without = CombatUtil.validateAttackersReason(combat);
+                            final String why = "The attack cost for " + attacker + " wasn't paid." + (CombatUtil.ATTACK_INVALID.equals(without) ? "" : " " + without);
+                            for (final Player p : getActivePlayers()) {
+                                Objects.requireNonNullElse(p.getDeclaresAttackers(), p).getController().notifyOfValue(null, null, why);
+                            }
                             for (Card c : untapFromCancel) {
                                 c.setTapped(false);
                             }

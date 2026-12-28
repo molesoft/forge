@@ -89,6 +89,22 @@ public class CombatUtil {
         return myViolations <= bestAttack.getRight();
     }
 
+    /** What {@link #validateAttackersReason} says when it can't name the cause for certain. */
+    public static final String ATTACK_INVALID = "Attack declaration invalid";
+
+    /**
+     * Why {@link #validateAttackers} refuses this attack, as {@link #validateBlocks} says for blocks: null exactly
+     * when it allows it. Cards are named as {@link Card#toString()} names them. Where the cause can't be named for
+     * certain, {@link #ATTACK_INVALID}.
+     */
+    public static String validateAttackersReason(final Combat combat) {
+        if (validateAttackers(combat)) {
+            return null;
+        }
+        final String why = combat.getAttackConstraints().explainViolations(combat.getAttackersAndDefenders());
+        return why != null ? why : ATTACK_INVALID;
+    }
+
     /**
      * Check if attacker could attack without violating any constraints.
      */
