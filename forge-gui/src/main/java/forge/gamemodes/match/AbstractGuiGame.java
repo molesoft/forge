@@ -492,31 +492,38 @@ public abstract class AbstractGuiGame implements IGuiGame, IMayViewCards {
 
     // Auto-yield and other input-related code
 
+    // The game thread awaits while the EDT, or an input finishing on another thread, cancels or awaits too. Only held to
+    // read or change the two fields, never while showing anything.
+    private final Object awaitNextInputLock = new Object();
     private Timer awaitNextInputTimer;
     private TimerTask awaitNextInputTask;
 
     @Override
     public void awaitNextInput() {
-        checkAwaitNextInputTimer();
         //delay updating prompt to await next input briefly so buttons don't flicker disabled then enabled
-        awaitNextInputTask = new TimerTask() {
+        final TimerTask task = new TimerTask() {
             @Override
             public void run() {
                 FThreads.invokeInEdtLater(() -> {
-                    checkAwaitNextInputTimer();
-                    synchronized (awaitNextInputTimer) {
-                        if (awaitNextInputTask != null) {
-                            String waitingForName = updatePromptForAwait(getCurrentPlayer());
-                            if (GuiBase.isNetPlay(AbstractGuiGame.this)) {
-                                showWaitingTimer(getCurrentPlayer(), waitingForName);
-                            }
-                            awaitNextInputTask = null;
+                    synchronized (awaitNextInputLock) {
+                        if (awaitNextInputTask == null) {
+                            return;
                         }
+                        awaitNextInputTask = null;
+                    }
+                    String waitingForName = updatePromptForAwait(getCurrentPlayer());
+                    if (GuiBase.isNetPlay(AbstractGuiGame.this)) {
+                        showWaitingTimer(getCurrentPlayer(), waitingForName);
                     }
                 });
             }
         };
-        awaitNextInputTimer.schedule(awaitNextInputTask, 250);
+        synchronized (awaitNextInputLock) {
+            checkAwaitNextInputTimer();
+            // Scheduled before anyone else can cancel it: Timer throws on a task that's already cancelled
+            awaitNextInputTimer.schedule(task, 250);
+            awaitNextInputTask = task;
+        }
     }
 
     private void checkAwaitNextInputTimer() {
@@ -648,15 +655,9 @@ public abstract class AbstractGuiGame implements IGuiGame, IMayViewCards {
     @Override
     public final void cancelAwaitNextInput() {
         cancelWaitingTimer();
-        if (awaitNextInputTimer == null) {
-            return;
-        }
-        synchronized (awaitNextInputTimer) { //ensure task doesn't reset awaitNextInputTask during this block
+        synchronized (awaitNextInputLock) { //ensure task doesn't reset awaitNextInputTask during this block
             if (awaitNextInputTask != null) {
-                try {
-                    awaitNextInputTask.cancel(); //cancel timer once next input shown if needed
-                } catch (final Exception ex) {
-                } //suppress any exception thrown by cancel()
+                awaitNextInputTask.cancel(); //cancel timer once next input shown if needed
                 awaitNextInputTask = null;
             }
         }
@@ -890,9 +891,11 @@ public abstract class AbstractGuiGame implements IGuiGame, IMayViewCards {
     @Override
     public void afterGameEnd() {
         cancelWaitingTimer();
-        if (awaitNextInputTimer != null) {
-            awaitNextInputTimer.cancel();
-            awaitNextInputTimer = null;
+        synchronized (awaitNextInputLock) {
+            if (awaitNextInputTimer != null) {
+                awaitNextInputTimer.cancel();
+                awaitNextInputTimer = null;
+            }
         }
         daytime = null;
     }
