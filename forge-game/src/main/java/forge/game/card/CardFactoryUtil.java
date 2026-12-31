@@ -3155,6 +3155,7 @@ public class CardFactoryUtil {
             sbMutate.append("SP$ Mutate | Cost$ ");
             sbMutate.append(cost);
             sbMutate.append(" | ValidTgts$ Creature.sharesOwnerWith+nonHuman");
+            sbMutate.append(" | TgtPrompt$ Select target non-Human creature you own");
 
             final SpellAbility sa = AbilityFactory.getAbility(sbMutate.toString(), card);
             sa.setDescription("Mutate " + ManaCostParser.parse(cost) +

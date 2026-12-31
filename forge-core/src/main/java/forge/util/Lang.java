@@ -238,9 +238,20 @@ public abstract class Lang {
         if (commonStuff.contains(valid) || CardType.isACardType(valid)) {
             valid = valid.toLowerCase();
         } else if (valid.contains(".")) {
-            return describeFilter(valid, false);
+            return describeFilter(valid, false, null);
         }
         return valid;
+    }
+
+    /** Whether {@link #formatValidDesc} leaves out part of any of these filters, having no words for it. */
+    public boolean leavesOutLimit(final Collection<String> valid) {
+        final List<String> leftOut = new java.util.ArrayList<>();
+        for (final String filter : valid) {
+            if (filter.contains(".")) {
+                describeFilter(filter, false, leftOut);
+            }
+        }
+        return !leftOut.isEmpty();
     }
 
     /**
@@ -250,7 +261,7 @@ public abstract class Lang {
     public String describeValid(final String valid, final String cnt) {
         final boolean one = "1".equals(cnt);
         final String words = joinHomogenous(java.util.Arrays.stream(valid.split(","))
-                .map(s -> s.contains(".") ? describeFilter(s, !one) : one ? formatValidDesc(s) : getPlural(formatValidDesc(s)))
+                .map(s -> s.contains(".") ? describeFilter(s, !one, null) : one ? formatValidDesc(s) : getPlural(formatValidDesc(s)))
                 .collect(Collectors.toList()), null, "or");
         if (!one) {
             return (StringUtils.isNumeric(cnt) ? getNumeral(Integer.parseInt(cnt)) : cnt) + " " + words;
@@ -258,15 +269,20 @@ public abstract class Lang {
         return words.startsWith("other ") ? "an" + words : (startsWithVowel(words) ? "an " : "a ") + words;
     }
 
+    private static final Pattern NUMBER_LIMIT = Pattern.compile("(cmc|power|toughness)(LE|GE|EQ)([0-9]+|X)");
+
     /**
      * One filter ("Type.Property+Property") in words. A property without plain words is left out: the text is then less
-     * exact, never script code.
+     * exact, never script code. It's added to leftOut, if there is one.
      */
-    private String describeFilter(final String filter, final boolean plural) {
+    private String describeFilter(final String filter, final boolean plural, final Collection<String> leftOut) {
         final int dot = filter.indexOf('.');
         String noun = formatValidDesc(filter.substring(0, dot));
         final StringBuilder before = new StringBuilder();
         final StringBuilder after = new StringBuilder();
+        // Said last: "creature you control with power 2 or less", whatever order the script has them in.
+        final List<String> with = new java.util.ArrayList<>();
+        final List<String> without = new java.util.ArrayList<>();
         for (final String property : filter.substring(dot + 1).split("\\+")) {
             switch (property) {
             case "Other": before.insert(0, "other "); break;
@@ -280,13 +296,33 @@ public abstract class Lang {
             case "inZoneStack": noun = "card".equals(noun) ? "spell" : noun + " spell"; break;
             case "inZoneGraveyard": after.append(" in a graveyard"); break;
             case "Opponent": noun = "opponent"; break;
+            case "!token": before.append("nontoken "); break;
+            case "faceUp": before.append("face-up "); break;
+            case "faceDown": before.append("face-down "); break;
+            case "IsCommander":
+                if ("card".equals(noun)) { noun = "commander"; } else { before.append("commander "); }
+                break;
+            case "inZoneBattlefield": break; // where a permanent is anyway
+            case "ThisTurnEntered": after.append(" that entered this turn"); break;
+            case "attackedThisTurn": after.append(" that attacked this turn"); break;
+            case "HasCounters": with.add(plural ? "counters on them" : "a counter on it"); break;
+            case "hasABasicLandType": with.add("a basic land type"); break;
+            case "NoAbilities": with.add("no abilities"); break;
             case "tapped": case "untapped": case "attacking": case "blocking": case "token": case "legendary":
+            case "enchanted": case "Historic": case "Permanent":
             case "White": case "Blue": case "Black": case "Red": case "Green": case "Colorless": case "MultiColor":
                 before.append("MultiColor".equals(property) ? "multicolored" : property.toLowerCase()).append(" "); break;
             default:
-                if (property.matches("cmc(LE|GE|EQ)([0-9]+|X)")) {
-                    final String than = property.startsWith("LE", 3) ? " or less" : property.startsWith("GE", 3) ? " or greater" : "";
-                    after.append(" with mana value ").append(property.substring(5)).append(than);
+                final java.util.regex.Matcher number = NUMBER_LIMIT.matcher(property);
+                if (number.matches()) {
+                    final String than = "LE".equals(number.group(2)) ? " or less" : "GE".equals(number.group(2)) ? " or greater" : "";
+                    with.add(("cmc".equals(number.group(1)) ? "mana value" : number.group(1)) + " " + number.group(3) + than);
+                } else if (property.matches("(with|without|hasKeyword)[A-Z][a-z]+( Strike)?")) {
+                    final String keyword = property.replaceFirst("^(without|with|hasKeyword)", "").toLowerCase();
+                    (property.startsWith("without") ? without : with).add(keyword);
+                } else if (property.matches("named[A-Z].*")) {
+                    // A comma would end the filter, so scripts write a name's as ";".
+                    after.append(" named ").append(property.substring(5).replace(';', ','));
                 } else if (property.matches("non[A-Z][A-Za-z]*")) {
                     final String type = property.substring(3);
                     before.append(CardType.isASubType(type) ? "non-" + type : "non" + type.toLowerCase()).append(" ");
@@ -294,8 +330,16 @@ public abstract class Lang {
                     before.append(property.toLowerCase()).append(" ");
                 } else if (CardType.isASubType(property)) {
                     before.append(property).append(" ");
+                } else if (leftOut != null) {
+                    leftOut.add(property);
                 }
             }
+        }
+        if (!with.isEmpty()) {
+            after.append(" with ").append(String.join(" and ", with));
+        }
+        if (!without.isEmpty()) {
+            after.append(" without ").append(String.join(" or ", without));
         }
         return before + (plural ? getPlural(noun) : noun) + after;
     }

@@ -149,6 +149,10 @@ public class TargetRestrictions {
             this.uiPrompt = "Select any target";
         } else {
             this.uiPrompt = "Select target " + validTgtsDesc;
+            // A limit with no words of its own is at least said to be there, so the prompt isn't wider than the card.
+            if (!mapParams.containsKey("ValidTgtsDesc") && Lang.getInstance().leavesOutLimit(Arrays.asList(this.validTgts))) {
+                this.uiPrompt += " that this card allows";
+            }
         }
 
         if (mapParams.containsKey("TgtZone")) {
