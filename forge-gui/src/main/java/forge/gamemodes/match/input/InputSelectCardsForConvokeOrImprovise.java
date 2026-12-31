@@ -4,17 +4,21 @@ import com.google.common.collect.Maps;
 import forge.card.ColorSet;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
+import forge.game.GameEntityView;
 import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
+import forge.game.card.CardView;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.gamemodes.match.Selection;
 import forge.localinstance.properties.ForgePreferences;
 import forge.model.FModel;
 import forge.player.PlayerControllerHuman;
 import forge.util.ITriggerEvent;
 import forge.util.TextUtil;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -66,9 +70,35 @@ public final class InputSelectCardsForConvokeOrImprovise extends InputSelectMany
         sb.append(TextUtil.concatNoSpace("Choose ", cardType, " to tap for ", description, ".\nRemaining mana cost is ", remainingCost.toString()));
 
         if (maxSelectable != null) {
-            sb.append(". You may select up to ").append(chosenCards.size() - maxSelectable).append(" more ").append(cardType).append("(s).");
+            sb.append(". You may select up to ").append(maxSelectable - chosenCards.size()).append(" more ").append(cardType).append("(s).");
         }
         return sb.toString();
+    }
+
+    @Override
+    protected Selection getSelection() {
+        final List<CardView> cards = new ArrayList<>();
+        for (final Card c : availableCards) {
+            if (chosenCards.containsKey(c) || canHelpPay(c)) {
+                cards.add(c.getView());
+            }
+        }
+        return new Selection(cards, min, max, List.of(), new ArrayList<>(GameEntityView.getEntityCollection(getSelected())), List.of());
+    }
+
+    /** Whether tapping this card, not chosen yet, would pay for part of what is left of the cost. */
+    private boolean canHelpPay(final Card card) {
+        if (maxSelectable != null && chosenCards.size() >= maxSelectable) {
+            return false;
+        }
+        final byte color = artifacts ? ManaCostShard.COLORLESS.getColorMask() : getConvokeColors(card).getColor();
+        return new ManaCostBeingPaid(remainingCost).payManaViaConvoke(color) != null;
+    }
+
+    /** The card's colors; for a multicolor card, only those that can still be paid towards the remaining cost. */
+    private ColorSet getConvokeColors(final Card card) {
+        final ColorSet colors = card.getColor();
+        return colors.isMulticolor() ? ColorSet.fromMask(colors.getColor() & remainingCost.getUnpaidColors()) : colors;
     }
 
     @Override
@@ -96,11 +126,7 @@ public final class InputSelectCardsForConvokeOrImprovise extends InputSelectMany
                 chosenColor = ManaCostShard.COLORLESS.getColorMask();
             } else {
                 // Convoke can pay color or generic mana cost from creatures
-                ColorSet colors = card.getColor();
-                if (colors.isMulticolor()) {
-                    //if card is multicolor, strip out any colors which can't be paid towards remaining cost
-                    colors = ColorSet.fromMask(colors.getColor() & remainingCost.getUnpaidColors());
-                }
+                final ColorSet colors = getConvokeColors(card);
                 if (colors.isMulticolor()) {
                     //prompt user if more than one option for which color to pay towards convoke
                     chosenColor = player.getController().chooseColorAllowColorless("Convoke " + card.toString() + "  for which color?", card, colors);

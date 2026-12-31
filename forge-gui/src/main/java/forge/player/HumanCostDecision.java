@@ -16,6 +16,7 @@ import forge.game.player.*;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.zone.ZoneType;
+import forge.gamemodes.match.Selection;
 import forge.gamemodes.match.input.InputConfirm;
 import forge.gamemodes.match.input.InputSelectCardsFromList;
 import forge.gamemodes.match.input.InputSelectManyBase;
@@ -1073,7 +1074,7 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             this.validChoices = validCards;
             counterType = cType;
             String fromWhat = costPart.getDescriptiveType(false);
-            if (fromWhat.equals("CARDNAME") || fromWhat.equals("NICKNAME")) {
+            if (costPart.payCostFromSource()) {
                 fromWhat = sa.getHostCard().getTranslatedName();
             }
 
@@ -1082,25 +1083,45 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         }
 
         @Override
-        protected boolean onCardSelected(final Card c, final List<Card> otherCardsToSelect, final ITriggerEvent triggerEvent) {
+        protected Selection getSelection() {
+            final List<CardView> cards = new ArrayList<>();
+            for (final Card c : validChoices) {
+                if (!getRemovableTypes(c).isEmpty()) {
+                    cards.add(c.getView());
+                }
+            }
+            return new Selection(cards, min, max, List.of(), new ArrayList<>(GameEntityView.getEntityCollection(getSelected())), List.of());
+        }
+
+        /** The kinds of counter this cost could still take from this card, past what is chosen already. */
+        private List<CounterType> getRemovableTypes(final Card c) {
+            final List<CounterType> types = new ArrayList<>();
             if (!isValidChoice(c)) {
+                return types;
+            }
+            for (final CounterType type : counterTable.filterToRemove(c).elementSet()) {
+                if ((counterType == null || counterType.equals(type)) && c.canRemoveCounters(type)) {
+                    types.add(type);
+                }
+            }
+            return types;
+        }
+
+        @Override
+        protected boolean onCardSelected(final Card c, final List<Card> otherCardsToSelect, final ITriggerEvent triggerEvent) {
+            final List<CounterType> types = getRemovableTypes(c);
+            if (types.isEmpty()) {
                 return false;
             }
 
             CounterType cType = this.counterType;
             if (cType == null) {
-                Multiset<CounterType> cmap = counterTable.filterToRemove(c);
-
                 String prompt = Localizer.getInstance().getMessage("lblSelectCountersTypeToRemove");
 
-                cType = getController().chooseCounterType(Lists.newArrayList(cmap.elementSet()), sa, prompt, null);
+                cType = getController().chooseCounterType(types, sa, prompt, null);
             }
 
-            if (cType == null || !c.canRemoveCounters(cType)) {
-                return false;
-            }
-
-            if (c.getCounters(cType) <= counterTable.get(null, c, cType)) {
+            if (cType == null || !types.contains(cType)) {
                 return false;
             }
 
@@ -1113,24 +1134,8 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
         @Override
         public String getActivateAction(final Card c) {
-            if (!isValidChoice(c)) {
+            if (getRemovableTypes(c).isEmpty()) {
                 return null;
-            }
-            if (counterType != null) {
-                if (c.getCounters(counterType) <= counterTable.get(null, c, counterType)) {
-                    return null;
-                }
-            } else {
-                boolean found = false;
-                for (Multiset.Entry<CounterType> e : c.getCounters().entrySet()) {
-                    if (e.getCount() > counterTable.get(null, c, e.getElement())) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    return null;
-                }
             }
             return Localizer.getInstance().getMessage("lblRemoveCounterFromCard");
         }

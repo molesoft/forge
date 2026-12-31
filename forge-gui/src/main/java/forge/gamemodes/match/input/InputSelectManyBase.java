@@ -2,7 +2,6 @@ package forge.gamemodes.match.input;
 
 import com.google.common.collect.Iterables;
 import forge.game.GameEntity;
-import forge.game.GameEntityView;
 import forge.game.card.CardView;
 import forge.game.spellability.SpellAbility;
 import forge.gamemodes.match.Selection;
@@ -124,10 +123,12 @@ public abstract class InputSelectManyBase<T extends GameEntity> extends InputSyn
         this.message = message0;
     }
 
+    /**
+     * What this prompt accepts at this moment, and what is chosen already. Each prompt lists its own: a display that
+     * offers only what is listed would otherwise have nothing to offer.
+     */
     @Override
-    protected Selection getSelection() {
-        return Selection.ofChosen(GameEntityView.getEntityCollection(getSelected()));
-    }
+    protected abstract Selection getSelection();
 
     public final void setCancelAllowed(boolean allow) {
         this.allowCancel = allow;
