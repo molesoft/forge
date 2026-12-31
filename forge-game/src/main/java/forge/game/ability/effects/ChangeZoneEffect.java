@@ -160,18 +160,37 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 sb.append(" for ");
             }
             if (num != 1) {
-                sb.append(" up to ");
+                sb.append("up to ");
             }
             sb.append(Lang.nounWithNumeralExceptOne(num, type + cardTag)).append(", ");
-            if (!sa.hasParam("NoReveal") && ZoneType.smartValueOf(destination) != null && ZoneType.smartValueOf(destination).isHidden()) {
+            // As it resolves: a search for any card at all isn't shown, unless the script says so.
+            final boolean shown = sa.hasParam("Reveal") || !sa.getParamOrDefault("ChangeType", "Card").equals("Card");
+            if (shown && !sa.hasParam("NoReveal") && ZoneType.smartValueOf(destination) != null && ZoneType.smartValueOf(destination).isHidden()) {
                 if (choosers.size() == 1) {
-                    sb.append(num > 1 ? "reveals them, " : "reveals it, ");
+                    sb.append(num != 1 ? "reveals them, " : "reveals it, ");
                 } else {
-                    sb.append(num > 1 ? "reveal them, " : "reveal it, ");
+                    sb.append(num != 1 ? "reveal them, " : "reveal it, ");
                 }
             }
 
-            if (destination.equals("Exile")) {
+            if (destination.equals("Library")) {
+                if (sa.hasParam("NoShuffle") || "False".equals(sa.getParam("Shuffle"))) {
+                    // Only found and shown here: what comes next says where they go.
+                    sb.setLength(sb.length() - 2);
+                } else {
+                    // The library is shuffled first, or the card would be lost in it.
+                    final int libraryPos = sa.hasParam("LibraryPosition") ? AbilityUtils.calculateAmount(host, sa.getParam("LibraryPosition"), sa) : 0;
+                    sb.append(oneChooser ? "then shuffles and puts " : "then shuffle and put ").append(num == 1 ? "it " : "them ");
+                    if (libraryPos == 0) {
+                        sb.append("on top");
+                    } else if (libraryPos == -1) {
+                        sb.append("on the bottom");
+                    } else {
+                        sb.append(Lang.getInstance().getOrdinal(libraryPos + 1)).append(" from the top");
+                    }
+                }
+                sb.append(".");
+            } else if (destination.equals("Exile")) {
                 if (num == 1) {
                     sb.append("exiles it");
                 } else {
@@ -209,7 +228,9 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     }
                 }
             }
-            sb.append(", then shuffles").append(originAlt ? " if they searched their library." : ".");
+            if (!destination.equals("Library")) {
+                sb.append(", then shuffles").append(originAlt ? " if they searched their library." : ".");
+            }
         } else if (origin.equals("Sideboard")) {
             sb.append(chooserNames);
             //currently Reveal is always True in ChangeZone
