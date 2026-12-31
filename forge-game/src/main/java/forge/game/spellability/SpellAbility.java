@@ -143,6 +143,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private List<forge.game.cost.CostChange> costReductions = List.of();
     private List<AbilitySub> chosenList = null;
     private final Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
+    private final Supplier<CardCollection> tappedToHelpPay = Suppliers.memoize(CardCollection::new);
     private Card sacrificedAsOffering;
     private Card sacrificedAsEmerge;
     private Integer maxWaterbend;
@@ -1632,6 +1633,21 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
     public void clearTappedForConvoke() {
         tappedForConvoke.get().clear();
+    }
+
+    /** Remembers a permanent tapped to help pay (convoke, improvise, waterbend), to be untapped if the payment is cancelled. */
+    public void addTappedToHelpPay(final Card c) {
+        tappedToHelpPay.get().add(c);
+    }
+    public void clearTappedToHelpPay() {
+        tappedToHelpPay.get().clear();
+    }
+    /** The payment they were tapped for was cancelled. */
+    public void untapTappedToHelpPay() {
+        for (final Card c : tappedToHelpPay.get()) {
+            c.setTapped(false);
+        }
+        clearTappedToHelpPay();
     }
 
     public boolean isEmerge() {

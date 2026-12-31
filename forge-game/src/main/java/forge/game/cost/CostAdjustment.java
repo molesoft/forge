@@ -378,7 +378,10 @@ public class CostAdjustment {
             }
             cost.decreaseShard(conv.getValue(), 1);
             if (!test) {
-                if (c.tap(sa, payer)) tapped.add(c);
+                if (c.tap(sa, payer)) {
+                    tapped.add(c);
+                    sa.addTappedToHelpPay(c);
+                }
             }
         }
         if (!tapped.isEmpty()) {

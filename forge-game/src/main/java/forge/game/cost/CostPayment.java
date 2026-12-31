@@ -130,6 +130,8 @@ public class CostPayment extends ManaConversionMatrix {
             }
         }
 
+        this.ability.untapTappedToHelpPay();
+
         new ManaRefundService(this.ability).refundManaPaid();
     }
 
@@ -181,6 +183,8 @@ public class CostPayment extends ManaConversionMatrix {
         if (this.ability.getActivatingPlayer() == null) {
             this.ability.setActivatingPlayer(decisionMaker.getPlayer());
         }
+
+        this.ability.clearTappedToHelpPay();
 
         Map<CostPart, PaymentDecision> decisions = Maps.newHashMap();
         // for Trinisphere make sure to include Zero

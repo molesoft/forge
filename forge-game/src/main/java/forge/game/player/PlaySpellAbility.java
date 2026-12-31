@@ -469,6 +469,8 @@ public class PlaySpellAbility {
         }
 
         CardCollection cardsToDelve = new CardCollection();
+        // a cost paid while the ability resolves must not take back what was tapped to activate it
+        ability.clearTappedToHelpPay();
         CostAdjustment.adjust(toPay, ability, activator, cardsToDelve, false, effect);
 
         Card offering = null;
@@ -500,6 +502,7 @@ public class PlaySpellAbility {
             // Input is somehow clearing out the offering card?
 
             if (!controller.applyManaToCost(toPay, ability, prompt, matrix, effect)) {
+                ability.untapTappedToHelpPay();
                 return handleOfferingConvokeAndDelve(ability, cardsToDelve, true);
             }
 
@@ -668,6 +671,7 @@ public class PlaySpellAbility {
         // reset is also done early here, because if an ability is canceled from targeting it might otherwise lead to refunding mana from earlier cast
         ability.clearManaPaid();
         ability.getPayingManaAbilities().clear();
+        ability.clearTappedToHelpPay();
 
         // This line makes use of short-circuit evaluation of boolean values, that is each subsequent argument
         // is only executed or evaluated if the first argument does not suffice to determine the value of the expression
