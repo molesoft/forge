@@ -174,6 +174,8 @@ public class CostPayment extends ManaConversionMatrix {
             }
         }
 
+        this.ability.clearTappedToHelpPay();
+
         return true;
     }
 
@@ -226,6 +228,7 @@ public class CostPayment extends ManaConversionMatrix {
                 game.costPaymentStack.pop(); // cost is resolved
             }
         }
+        this.ability.clearTappedToHelpPay();
         return true;
     }
 

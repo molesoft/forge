@@ -143,7 +143,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private List<forge.game.cost.CostChange> costReductions = List.of();
     private List<AbilitySub> chosenList = null;
     private final Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
-    private final Supplier<CardCollection> tappedToHelpPay = Suppliers.memoize(CardCollection::new);
+    private Supplier<CardCollection> tappedToHelpPay = Suppliers.memoize(CardCollection::new);
     private Card sacrificedAsOffering;
     private Card sacrificedAsEmerge;
     private Integer maxWaterbend;
@@ -1282,6 +1282,9 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
             if (changeZoneTable != null) {
                 clone.changeZoneTable = new CardZoneTable(changeZoneTable);
             }
+
+            // what was tapped for this one's payment is not the copy's to untap, or to forget
+            clone.tappedToHelpPay = Suppliers.memoize(CardCollection::new);
 
             clone.payingMana = Lists.newArrayList(payingMana);
             clone.paidAbilities = Lists.newArrayList();
