@@ -144,9 +144,18 @@ public class CountersPutEffect extends SpellAbilityEffect {
                 }
             }
         } else if (sa.hasParam("Choices")) {
-            int n = AbilityUtils.calculateAmount(card, sa.getParamOrDefault("ChoiceAmount", "1"), sa);
-            String what = sa.getParamOrDefault("ChoicesDesc", sa.getParam("Choices"));
-            sb.append(Lang.nounWithNumeralExceptOne(n, what));
+            final String title = sa.getParamOrDefault("ChoiceTitle", "");
+            final String toDistribute = " to distribute counters to";
+            if (sa.hasParam("ChoicesDesc")) {
+                int n = AbilityUtils.calculateAmount(card, sa.getParamOrDefault("ChoiceAmount", "1"), sa);
+                sb.append(Lang.nounWithNumeralExceptOne(n, sa.getParam("ChoicesDesc")));
+            } else if (title.startsWith("Choose ") && title.endsWith(toDistribute)) {
+                // the card's own words, such as "any number of creatures you control"
+                sb.append(title, "Choose ".length(), title.length() - toDistribute.length());
+            } else {
+                int n = AbilityUtils.calculateAmount(card, sa.getParamOrDefault("ChoiceAmount", "1"), sa);
+                sb.append(Lang.getInstance().describeValid(sa.getParam("Choices"), String.valueOf(n)));
+            }
         } else {
             final List<Card> targetCards = getTargetCards(sa);
             final Iterator<Card> it = targetCards.iterator();

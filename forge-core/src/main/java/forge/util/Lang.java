@@ -237,7 +237,66 @@ public abstract class Lang {
         );
         if (commonStuff.contains(valid) || CardType.isACardType(valid)) {
             valid = valid.toLowerCase();
+        } else if (valid.contains(".")) {
+            return describeFilter(valid, false);
         }
         return valid;
+    }
+
+    /**
+     * A script's card filter in words, counted: "Creature.tapped+OppCtrl" is "a tapped creature an opponent controls",
+     * or with 3 "three tapped creatures an opponent controls". Alternatives are joined by "or".
+     */
+    public String describeValid(final String valid, final String cnt) {
+        final boolean one = "1".equals(cnt);
+        final String words = joinHomogenous(java.util.Arrays.stream(valid.split(","))
+                .map(s -> s.contains(".") ? describeFilter(s, !one) : one ? formatValidDesc(s) : getPlural(formatValidDesc(s)))
+                .collect(Collectors.toList()), null, "or");
+        if (!one) {
+            return (StringUtils.isNumeric(cnt) ? getNumeral(Integer.parseInt(cnt)) : cnt) + " " + words;
+        }
+        return words.startsWith("other ") ? "an" + words : (startsWithVowel(words) ? "an " : "a ") + words;
+    }
+
+    /**
+     * One filter ("Type.Property+Property") in words. A property without plain words is left out: the text is then less
+     * exact, never script code.
+     */
+    private String describeFilter(final String filter, final boolean plural) {
+        final int dot = filter.indexOf('.');
+        String noun = formatValidDesc(filter.substring(0, dot));
+        final StringBuilder before = new StringBuilder();
+        final StringBuilder after = new StringBuilder();
+        for (final String property : filter.substring(dot + 1).split("\\+")) {
+            switch (property) {
+            case "Other": before.insert(0, "other "); break;
+            case "YouCtrl": after.append(" you control"); break;
+            case "YouDontCtrl": after.append(" you don't control"); break;
+            case "OppCtrl": after.append(" an opponent controls"); break;
+            case "DefenderCtrl": after.append(" defending player controls"); break;
+            case "YouOwn": after.append(" you own"); break;
+            case "YouDontOwn": after.append(" you don't own"); break;
+            case "OppOwn": after.append(" an opponent owns"); break;
+            case "inZoneStack": noun = "card".equals(noun) ? "spell" : noun + " spell"; break;
+            case "inZoneGraveyard": after.append(" in a graveyard"); break;
+            case "Opponent": noun = "opponent"; break;
+            case "tapped": case "untapped": case "attacking": case "blocking": case "token": case "legendary":
+            case "White": case "Blue": case "Black": case "Red": case "Green": case "Colorless": case "MultiColor":
+                before.append("MultiColor".equals(property) ? "multicolored" : property.toLowerCase()).append(" "); break;
+            default:
+                if (property.matches("cmc(LE|GE|EQ)([0-9]+|X)")) {
+                    final String than = property.startsWith("LE", 3) ? " or less" : property.startsWith("GE", 3) ? " or greater" : "";
+                    after.append(" with mana value ").append(property.substring(5)).append(than);
+                } else if (property.matches("non[A-Z][A-Za-z]*")) {
+                    final String type = property.substring(3);
+                    before.append(CardType.isASubType(type) ? "non-" + type : "non" + type.toLowerCase()).append(" ");
+                } else if (CardType.isACardType(property)) {
+                    before.append(property.toLowerCase()).append(" ");
+                } else if (CardType.isASubType(property)) {
+                    before.append(property).append(" ");
+                }
+            }
+        }
+        return before + (plural ? getPlural(noun) : noun) + after;
     }
 }
