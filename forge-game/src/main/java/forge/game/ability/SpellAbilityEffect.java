@@ -99,6 +99,25 @@ public abstract class SpellAbilityEffect {
         }
     }
 
+    /** Whether desc starts with the name of a player, sa's card or one of its targets, which keeps its capital after a comma. */
+    private static boolean startsWithName(final String desc, final SpellAbility sa) {
+        final List<String> names = Lists.newArrayList(sa.getHostCard().getTranslatedName());
+        for (final Player p : sa.getHostCard().getGame().getRegisteredPlayers()) {
+            names.add(p.getName());
+        }
+        if (sa.getRootAbility().getTargets() != null) {
+            for (final Card c : sa.getRootAbility().getTargets().getTargetCards()) {
+                names.add(c.getTranslatedName());
+            }
+        }
+        for (final String name : names) {
+            if (!name.isEmpty() && desc.startsWith(name) && (desc.length() == name.length() || !Character.isLetterOrDigit(desc.charAt(name.length())))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Returns this effect description with needed prelude and epilogue.
      * @param params
@@ -169,7 +188,7 @@ public abstract class SpellAbilityEffect {
             if (condDesc != null) {
                 sb.append(condDesc).append(" ");
             }
-            sb.append(condDesc != null && condDesc.endsWith(",") ? StringUtils.uncapitalize(baseDesc) : baseDesc);
+            sb.append(condDesc != null && condDesc.endsWith(",") && !startsWithName(baseDesc, sa) ? StringUtils.uncapitalize(baseDesc) : baseDesc);
             if (afterDesc != null) {
                 sb.append(" ").append(afterDesc);
             }
