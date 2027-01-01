@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -30,6 +31,13 @@ public final class AvailableActions {
      */
     public static volatile BiPredicate<SpellAbility, Player> playableOverride = null;
 
+    /**
+     * A host's last look when nothing is playable: a card the player might still act with (a land whose mana ability the
+     * affordability check leaves out, say), which counts as an action so auto-pass waits. Null, or null returned, means
+     * none. Asked only once the scan has found nothing, and never after it timed out.
+     */
+    public static volatile Function<Player, Card> lastLook = null;
+
     /** sortByCmc: cheap-cost-first so early-exit hits faster.
      *  Battlefield isn't sorted: activation costs are per-ability, not the permanent's CMC. */
     private record ZoneScan(ZoneType zone, boolean sortByCmc) {}
@@ -41,12 +49,21 @@ public final class AvailableActions {
 
     /** Boolean form: early-exits on the first actionable card. */
     public static boolean compute(Player player, long timeoutMs) {
-        return withAiController(player, () -> !walk(player, timeoutMs, true).isEmpty());
+        return !withLastLook(player, withAiController(player, () -> walk(player, timeoutMs, true))).isEmpty();
     }
 
     /** Set form: walks every card so highlight consumers can mark the actionable subset. */
     public static Set<CardView> collectActionable(Player player, long timeoutMs) {
-        return withAiController(player, () -> walk(player, timeoutMs, false));
+        return withLastLook(player, withAiController(player, () -> walk(player, timeoutMs, false)));
+    }
+
+    private static Set<CardView> withLastLook(Player player, Set<CardView> actionable) {
+        final Function<Player, Card> look = lastLook;
+        if (look != null && actionable.isEmpty()) {
+            final Card card = look.apply(player);
+            if (card != null) actionable.add(card.getView());
+        }
+        return actionable;
     }
 
     /** Run the predictive sweep under an AI controller so cost-adjustment chooseX
