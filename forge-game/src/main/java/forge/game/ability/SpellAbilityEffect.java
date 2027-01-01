@@ -290,7 +290,8 @@ public abstract class SpellAbilityEffect {
             if (step.usesTargeting()) {
                 for (final GameObject target : step.getTargets()) {
                     final Integer part = step.isDividedAsYouChoose() ? step.getDividedValue(target) : null;
-                    targets.add(part == null ? target.toString() : part + " to " + target);
+                    final String name = nameTarget(target);
+                    targets.add(part == null ? name : part + " to " + name);
                 }
             }
             choosesLater |= step.getApi() == ApiType.ChooseType || step.getApi() == ApiType.ChooseColor || step.getApi() == ApiType.NameCard;
@@ -319,6 +320,14 @@ public abstract class SpellAbilityEffect {
         if (!chosen.isEmpty()) {
             sb.append(" (Chosen: ").append(String.join(", ", chosen)).append(")");
         }
+    }
+
+    /** A target's name. A spell or ability on the stack is named by its card, as it prints as its own rules text. */
+    private static String nameTarget(final GameObject target) {
+        if (target instanceof SpellAbility onStack) {
+            return onStack.getHostCard() + (onStack.isAbility() ? "'s ability" : "");
+        }
+        return target.toString();
     }
 
     // Common functions that all SAEffects will probably use
