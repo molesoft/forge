@@ -659,11 +659,14 @@ public class ComputerUtilMana {
             }
         }
         final ManaCostBeingPaid asked = new ManaCostBeingPaid(cost);
-        // Filter abilities a plan failed with. A test run commits to one it picks, and adds what it costs to the rest; with too
+        // Filter abilities this try doesn't use. A test run commits to one it picks, and adds what it costs to the rest; with too
         // little left for that, the plain mana of the same land may still do (Castle Garenbrig and a Forest for {1}{G}). A real
-        // payment steps past such a filter as well (prepayFilterManaAbility).
-        final List<SpellAbility> without = new ArrayList<>();
+        // payment steps past such a filter as well (prepayFilterManaAbility). First the plain mana of every such land, which is
+        // enough on a board full of them; then without the ones the plans failed with, one more each time.
+        List<SpellAbility> without = new ArrayList<>();
+        final List<SpellAbility> leftOut = new ArrayList<>();
         final List<ManaCostBeingPaid> failed = new ArrayList<>();
+        List<SpellAbility> picked = null;
         try {
             ManaCostBeingPaid toPay = cost;
             while (true) {
@@ -680,17 +683,54 @@ public class ComputerUtilMana {
                     }
                     return plan;
                 }
-                if (filters.isEmpty()) {
-                    return null;
-                }
-                without.add(filters.get(filters.size() - 1));
                 failed.add(toPay);
+                if (failed.size() == 1) {
+                    // only a card with plain mana to fall back on has anything to gain: without its ability a Signet makes none
+                    picked = filters;
+                    if (picked.stream().noneMatch(f -> hasPlainMana(f.getHostCard()))) {
+                        return null;
+                    }
+                    without = filtersWithPlainMana(ai);
+                } else {
+                    if (failed.size() > 2) {
+                        picked = filters;
+                    }
+                    SpellAbility next = null;
+                    for (final SpellAbility filter : picked) {
+                        if (!leftOut.contains(filter) && hasPlainMana(filter.getHostCard())) {
+                            next = filter;
+                        }
+                    }
+                    if (next == null || leftOut.size() >= MAX_LEFT_OUT) {
+                        return null;
+                    }
+                    leftOut.add(next);
+                    without = leftOut;
+                }
                 toPay = new ManaCostBeingPaid(asked);
                 lifeForMana[0] = 0;
             }
         } finally {
             express.forEach(AbilityManaPart::setExpressChoice);
         }
+    }
+
+    /** Each one left out is the whole estimate again, for every card that can't be paid for. */
+    private static final int MAX_LEFT_OUT = 3;
+
+    private static List<SpellAbility> filtersWithPlainMana(final Player ai) {
+        final List<SpellAbility> filters = new ArrayList<>();
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            final List<SpellAbility> mana = getAIPlayableMana(c);
+            if (mana.size() > 1 && hasPlainMana(c)) {
+                mana.stream().filter(ma -> getManaToActivate(ma) > 0).forEach(filters::add);
+            }
+        }
+        return filters;
+    }
+
+    private static boolean hasPlainMana(final Card card) {
+        return getAIPlayableMana(card).stream().anyMatch(ma -> getManaToActivate(ma) == 0);
     }
 
     /** Uses none of the abilities in [without]. A test run adds each filter ability it picks to [filters]. */
