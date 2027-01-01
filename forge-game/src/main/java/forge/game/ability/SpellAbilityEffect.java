@@ -3,6 +3,7 @@ package forge.game.ability;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
 import com.google.common.collect.Table;
 import forge.GameCommand;
 import forge.card.CardRarity;
@@ -140,9 +141,14 @@ public abstract class SpellAbilityEffect {
             sb.append(" ");
         }
 
+        // An "if" the joined step texts would leave out: the card's own words say all of it
+        final boolean ownWords = leavesOutCondition(sa);
+
         // Own description
         String stackDesc = params.get("StackDescription");
-        if (stackDesc != null) {
+        if (ownWords) {
+            appendOwnWords(sa, sb);
+        } else if (stackDesc != null) {
             String[] reps = null;
             if (stackDesc.startsWith("REP")) {
                 reps = stackDesc.substring(4).split(" & ");
@@ -151,17 +157,7 @@ public abstract class SpellAbilityEffect {
             // by typing "SpellDescription" they want to bypass the Effect's string builder
             if ("SpellDescription".equalsIgnoreCase(stackDesc)) {
                 if (params.containsKey("SpellDescription")) {
-                    String rawSDesc = params.get("SpellDescription");
-                    if (rawSDesc.contains(",,,,,,")) rawSDesc = rawSDesc.replace(",,,,,,", " ");
-                    if (rawSDesc.contains(",,,")) rawSDesc = rawSDesc.replace(",,,", " ");
-                    String spellDesc = CardTranslation.translateSingleDescriptionText(rawSDesc, sa.getHostCard());
-
-                    //trim reminder text from StackDesc
-                    int idxL = spellDesc.indexOf(" (");
-                    int idxR = spellDesc.indexOf(")");
-                    if (idxL > 0 && idxR > idxL) {
-                        spellDesc = spellDesc.replace(spellDesc.substring(idxL, idxR + 1), "");
-                    }
+                    String spellDesc = getSpellDescription(sa);
 
                     if (reps != null) {
                         for (String s : reps) {
@@ -197,7 +193,7 @@ public abstract class SpellAbilityEffect {
         // only add to StackDescription if its not a Permanent Spell
         if (sa.getApi() != ApiType.PermanentCreature && sa.getApi() != ApiType.PermanentNoncreature) {
             // This includes all subAbilities
-            final AbilitySub abSub = sa.getSubAbility();
+            final AbilitySub abSub = ownWords ? nextChosenMode(sa) : sa.getSubAbility();
             if (abSub != null) {
                 sb.append(abSub.getStackDescription());
             }
@@ -212,12 +208,117 @@ public abstract class SpellAbilityEffect {
             int amount = sa.getXManaCostPaid() == null ? 0 : sa.getXManaCostPaid();
             sb.append(" ");
             sb.append(TextUtil.enclosedParen(TextUtil.concatNoSpace("X","=",String.valueOf(amount))));
+        } else if (ownWords && sa.getXManaCostPaid() != null) {
+            // An X paid another way (life, cards): the step texts gave its value as an amount
+            sb.append(" (X=").append(sa.getXManaCostPaid()).append(")");
         }
 
         String currentName = sa.getHostCard().getTranslatedName();
         String substitutedDesc = TextUtil.fastReplace(sb.toString(), "CARDNAME", currentName);
         substitutedDesc = TextUtil.fastReplace(substitutedDesc, "NICKNAME", Lang.getInstance().getNickName(currentName));
         return substitutedDesc;
+    }
+
+    /** The card's own words for sa, its reminder text left out. */
+    private static String getSpellDescription(final SpellAbility sa) {
+        final String raw = sa.getParam("SpellDescription").replace(",,,,,,", " ").replace(",,,", " ");
+        final String spellDesc = CardTranslation.translateSingleDescriptionText(raw, sa.getHostCard());
+
+        final int idxL = spellDesc.indexOf(" (");
+        final int idxR = spellDesc.indexOf(")");
+        if (idxL > 0 && idxR > idxL) {
+            return spellDesc.replace(spellDesc.substring(idxL, idxR + 1), "");
+        }
+        return spellDesc;
+    }
+
+    /** Whether sa starts text of its own: a whole ability, or one of the modes chosen for it. */
+    private static boolean startsText(final SpellAbility sa) {
+        return !(sa instanceof AbilitySub) || sa.hasSVar("CharmOrder");
+    }
+
+    /** The next chosen mode after sa, whose steps have their own words, or null. */
+    private static AbilitySub nextChosenMode(final SpellAbility sa) {
+        AbilitySub sub = sa.getSubAbility();
+        while (sub != null && !startsText(sub)) {
+            sub = sub.getSubAbility();
+        }
+        return sub;
+    }
+
+    /** sa and the steps after it, up to the next chosen mode. */
+    private static List<SpellAbility> getSteps(final SpellAbility sa) {
+        final List<SpellAbility> steps = Lists.newArrayList(sa);
+        final AbilitySub end = nextChosenMode(sa);
+        for (AbilitySub sub = sa.getSubAbility(); sub != null && sub != end; sub = sub.getSubAbility()) {
+            steps.add(sub);
+        }
+        return steps;
+    }
+
+    /**
+     * Whether a step of sa happens only under a condition its text doesn't say, which would read as a promise
+     * ("You gain 1 life" when it may not happen), and sa has the card's own words to use instead.
+     */
+    private static boolean leavesOutCondition(final SpellAbility sa) {
+        if (!startsText(sa) || !sa.hasParam("SpellDescription")
+                || sa.getApi() == ApiType.PermanentCreature || sa.getApi() == ApiType.PermanentNoncreature) {
+            return false;
+        }
+        for (final SpellAbility step : getSteps(sa)) {
+            if (step.getApi() == null || step.hasParam("StackDescription") || step.hasParam("ConditionDescription")) {
+                continue;
+            }
+            final boolean conditional = step.getMapParams().keySet().stream().anyMatch(key -> key.startsWith("Condition"));
+            if (conditional && !StringUtils.isBlank(step.getApi().getSpellEffect().getStackDescription(step))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The card's own words for sa's steps, then what its controller chose for them: targets, and a type, color or name. */
+    private static void appendOwnWords(final SpellAbility sa, final StringBuilder sb) {
+        final List<SpellAbility> steps = getSteps(sa);
+        final List<String> words = Lists.newArrayList();
+        final Set<String> targets = Sets.newLinkedHashSet();
+        boolean choosesLater = false;
+        for (final SpellAbility step : steps) {
+            if (step.hasParam("SpellDescription")) {
+                words.add(getSpellDescription(step).trim());
+            }
+            if (step.usesTargeting()) {
+                for (final GameObject target : step.getTargets()) {
+                    final Integer part = step.isDividedAsYouChoose() ? step.getDividedValue(target) : null;
+                    targets.add(part == null ? target.toString() : part + " to " + target);
+                }
+            }
+            choosesLater |= step.getApi() == ApiType.ChooseType || step.getApi() == ApiType.ChooseColor || step.getApi() == ApiType.NameCard;
+        }
+        final String text = String.join(" ", words);
+        sb.append(text);
+        if (!targets.isEmpty()) {
+            sb.append(" (Targeting: ").append(Lang.joinHomogenous(targets)).append(")");
+        }
+
+        // Chosen before this, such as as the permanent entered. Read off the view, which has only what everyone may see.
+        if (choosesLater || !text.contains("chosen")) {
+            return;
+        }
+        final CardView host = sa.getHostCard().getView();
+        final List<String> chosen = Lists.newArrayList();
+        if (text.contains("color") && host.getChosenColors() != null) {
+            chosen.addAll(host.getChosenColors());
+        }
+        if (text.contains("type") && !StringUtils.isEmpty(host.getChosenType())) {
+            chosen.add(host.getChosenType());
+        }
+        if (text.contains("name") && host.getNamedCard() != null) {
+            chosen.addAll(host.getNamedCard());
+        }
+        if (!chosen.isEmpty()) {
+            sb.append(" (Chosen: ").append(String.join(", ", chosen)).append(")");
+        }
     }
 
     // Common functions that all SAEffects will probably use
