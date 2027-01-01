@@ -97,9 +97,14 @@ public class ComputerUtilMana {
         return payManaCost(sa.getPayCosts(), sa, ai, true, 0, false, false);
     }
 
-    /** The mana abilities a payment of [cost] would activate, worked out without paying; null if it can't be paid. */
-    public static List<SpellAbility> getManaAbilitiesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
-        return payManaCost(cost, sa, ai, true, true, effect);
+    /** What a payment would do: the mana abilities it would activate, and the life it would pay in place of mana (Phyrexian mana). */
+    public record ManaPlan(List<SpellAbility> abilities, int lifeForMana) { }
+
+    /** How [cost] would be paid, worked out without paying; null if it can't be. */
+    public static ManaPlan planPayment(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
+        final int[] lifeForMana = new int[1];
+        final List<SpellAbility> abilities = payManaCost(cost, sa, ai, true, true, effect, lifeForMana);
+        return abilities == null ? null : new ManaPlan(abilities, lifeForMana[0]);
     }
 
     public static CardCollection getManaSourcesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
@@ -634,8 +639,13 @@ public class ComputerUtilMana {
 
     // returns null if unpayable
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect) {
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, new int[1]);
+    }
+
+    /** [lifeForMana] is filled in with the life paid in place of mana. */
+    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect, final int[] lifeForMana) {
         if (!test) {
-            return payManaCostOnce(cost, sa, ai, false, checkPlayable, effect);
+            return payManaCostOnce(cost, sa, ai, false, checkPlayable, effect, lifeForMana);
         }
         // A test run is a question, not a payment: it leaves every mana ability's express choice as it found it. Left
         // behind, a color it tried (Black Lotus for an {U} spell it then turned down) became the only color the next
@@ -649,13 +659,13 @@ public class ComputerUtilMana {
             }
         }
         try {
-            return payManaCostOnce(cost, sa, ai, true, checkPlayable, effect);
+            return payManaCostOnce(cost, sa, ai, true, checkPlayable, effect, lifeForMana);
         } finally {
             express.forEach(AbilityManaPart::setExpressChoice);
         }
     }
 
-    private static List<SpellAbility> payManaCostOnce(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect) {
+    private static List<SpellAbility> payManaCostOnce(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect, final int[] lifeForMana) {
         if ((sa.isOffering() && sa.getSacrificedAsOffering() == null) || (sa.isEmerge() && sa.getSacrificedAsEmerge() == null)) {
             // nothing was chosen
             return null;
@@ -813,6 +823,7 @@ public class ComputerUtilMana {
                 } else if (lifeInsteadOfBlack) {
                     cost.decreaseShard(ManaCostShard.BLACK, 1);
                 }
+                lifeForMana[0] += 2;
 
                 if (!test) {
                     ai.payLife(2, sa, false);
@@ -2066,34 +2077,74 @@ public class ComputerUtilMana {
         return SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay();
     }
 
-    /** Whether the life a payment's mana abilities cost the player, paid or as damage they deal to them, leaves them any. */
-    public static boolean survivesPayment(final List<SpellAbility> payment, final Player player) {
-        if (!player.canLoseLife() || player.cantLoseForZeroOrLessLife()) {
-            return true;
-        }
-        int lost = 0;
-        for (final SpellAbility ma : payment) {
-            lost += getLifeCost(ma);
+    /**
+     * Whether paying for [sa] as planned leaves the player alive: the life it pays, in place of mana or for a mana ability, and
+     * the damage, life loss and poison its mana abilities give them. [lifeLeft] is their life once all they have already done
+     * for this payment has happened ({@link #lifeAfterTaps}, less life they chose to pay). A plan that costs nothing itself is
+     * always fine. Other permanents' effects (Manabarbs) aren't counted.
+     */
+    public static boolean survivesPayment(final ManaPlan plan, final int lifeLeft, final Player player) {
+        int lost = plan.lifeForMana();
+        int poison = 0;
+        for (final SpellAbility ma : plan.abilities()) {
+            final Card source = ma.getHostCard();
+            lost += getLifeCost(ma) + tapTriggerDamage(source, player);
             for (SpellAbility part = ma.getSubAbility(); part != null; part = part.getSubAbility()) {
-                lost += damageToPayer(part, ma.getHostCard(), player);
-            }
-            for (final Trigger t : ma.getHostCard().getTriggers()) {
-                if (t.getMode() == TriggerType.Taps || t.getMode() == TriggerType.TapsForMana) {
-                    lost += damageToPayer(t.ensureAbility(), ma.getHostCard(), player);
+                lost += lifeLostTo(part, source, player);
+                if (part.getApi() == ApiType.Poison && affects(part, source, player)) {
+                    poison += AbilityUtils.calculateAmount(source, part.getParam("Num"), part);
                 }
             }
         }
-        return lost == 0 || lost < player.getLife();
+        if (poison > 0 && player.getPoisonCounters() + poison >= player.getGame().getRules().getPoisonCountersToLose()) {
+            return false;
+        }
+        return lost == 0 || lost < lifeLeft || !player.canLoseLife() || player.cantLoseForZeroOrLessLife();
     }
 
-    private static int damageToPayer(final SpellAbility effect, final Card source, final Player player) {
-        if (effect == null || !"You".equals(effect.getParam("Defined"))) {
+    /**
+     * The player's life, less what the sources already tapped for [sa] still have to deal them: City of Brass's damage waits
+     * until the payment is over.
+     */
+    public static int lifeAfterTaps(final SpellAbility sa, final Player player) {
+        final Set<Card> tapped = new HashSet<>();
+        for (final Mana mana : sa.getPayingMana()) {
+            if (mana.getSourceCard() != null) {
+                tapped.add(mana.getSourceCard());
+            }
+        }
+        int life = player.getLife();
+        for (final Card source : tapped) {
+            life -= tapTriggerDamage(source, player);
+        }
+        return life;
+    }
+
+    /** The life [player] loses to [source]'s own trigger on being tapped (City of Brass). */
+    private static int tapTriggerDamage(final Card source, final Player player) {
+        int lost = 0;
+        for (final Trigger t : source.getTriggers()) {
+            if (t.getMode() == TriggerType.Taps || t.getMode() == TriggerType.TapsForMana) {
+                lost += lifeLostTo(t.ensureAbility(), source, player);
+            }
+        }
+        return lost;
+    }
+
+    private static int lifeLostTo(final SpellAbility effect, final Card source, final Player player) {
+        if (effect == null || !affects(effect, source, player)) {
             return 0;
         }
         if (effect.getApi() == ApiType.DealDamage) {
             return player.staticReplaceDamage(AbilityUtils.calculateAmount(source, effect.getParam("NumDmg"), effect), source, false);
         }
         return effect.getApi() == ApiType.LoseLife ? AbilityUtils.calculateAmount(source, effect.getParam("LifeAmount"), effect) : 0;
+    }
+
+    /** Whether [effect] names [player] among those it affects, as "you" or as "each player". A trigger's own objects aren't known yet. */
+    private static boolean affects(final SpellAbility effect, final Card source, final Player player) {
+        final String defined = effect.getParam("Defined");
+        return defined != null && !defined.startsWith("Triggered") && AbilityUtils.getDefinedPlayers(source, defined, effect).contains(player);
     }
 
     /** Life paid by a mana ability (Channel and effects like it). */

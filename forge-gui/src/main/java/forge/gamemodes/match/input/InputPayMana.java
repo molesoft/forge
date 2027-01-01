@@ -50,6 +50,9 @@ public abstract class InputPayMana extends InputSyncronizedBase {
     private boolean autoPayManaSourcesKnown = false;
     /** Auto pays with a source whose side effect the AI would turn down, as nothing else can ({@link #ensureAutoPayManaSources}). */
     private boolean autoAcceptsDrawbacks = false;
+    /** The life and poison Auto's plan was checked against: a tap by hand can change them, and the plan is made again. */
+    private int autoPayLife;
+    private int autoPayPoison;
 
     private boolean locked = false;
 
@@ -416,8 +419,12 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             final Runnable proc = () -> ComputerUtilMana.payManaCost(manaCost, saPaidFor, player, effect);
             //must run in game thread as certain payment actions can only be automated there
             game.getAction().invoke(() -> {
-                if (!sacrificesConfirmed()) {
-                    // A sacrifice the person turned down: nothing is paid, and the payment stays open.
+                // Planned again before anything is paid: the plan behind the button may be from before a tap by hand.
+                invalidateAutoPayManaSources();
+                ensureAutoPayManaSources();
+                if (autoPayManaSources == null || !sacrificesConfirmed()) {
+                    // Auto can't pay any more, or not without the person's last life, or they turned down a sacrifice:
+                    // nothing is paid, and the payment stays open.
                     onStateChanged();
                     return;
                 }
@@ -433,11 +440,11 @@ public abstract class InputPayMana extends InputSyncronizedBase {
      * they may not know Auto would sacrifice it. False if they turn one down.
      */
     private boolean sacrificesConfirmed() {
-        final List<SpellAbility> abilities = autoPayPlan();
-        if (abilities == null) {
+        final ComputerUtilMana.ManaPlan plan = autoPayPlan();
+        if (plan == null) {
             return true;
         }
-        for (final SpellAbility ma : abilities) {
+        for (final SpellAbility ma : plan.abilities()) {
             if (ma.getPayCosts() == null || !ma.getPayCosts().hasSpecificCostType(CostSacrifice.class)) {
                 continue;
             }
@@ -499,20 +506,25 @@ public abstract class InputPayMana extends InputSyncronizedBase {
     }
 
     private void ensureAutoPayManaSources() {
-        if (autoPayManaSourcesKnown) {
+        // What's left once all the person has done for this payment has happened, the life they chose to pay included.
+        final int life = ComputerUtilMana.lifeAfterTaps(saPaidFor, player) - phyLifeToLose;
+        final int poison = player.getPoisonCounters();
+        if (autoPayManaSourcesKnown && life == autoPayLife && poison == autoPayPoison) {
             return;
         }
+        autoPayLife = life;
+        autoPayPoison = poison;
         autoAcceptsDrawbacks = false;
-        List<SpellAbility> plan = autoPayPlan();
+        ComputerUtilMana.ManaPlan plan = autoPayPlan();
         if (plan == null) {
             // The AI turns down a pain land's damage when its life is low. For a person it's used when nothing else pays.
             autoAcceptsDrawbacks = true;
             plan = autoPayPlan();
         }
         // Auto never costs the person their last life: that's theirs to do, by hand.
-        if (plan != null && ComputerUtilMana.survivesPayment(plan, player)) {
+        if (plan != null && ComputerUtilMana.survivesPayment(plan, life, player)) {
             autoPayManaSources = new CardCollection();
-            for (final SpellAbility ma : plan) {
+            for (final SpellAbility ma : plan.abilities()) {
                 autoPayManaSources.add(ma.getHostCard());
             }
         } else {
@@ -521,13 +533,13 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         autoPayManaSourcesKnown = true;
     }
 
-    /** The mana abilities Auto would pay with, or null if it can't. */
-    private List<SpellAbility> autoPayPlan() {
+    /** How Auto would pay, or null if it can't. */
+    private ComputerUtilMana.ManaPlan autoPayPlan() {
         final ManaCostBeingPaid costCopy = new ManaCostBeingPaid(manaCost);
-        final Evaluator<List<SpellAbility>> plan = new Evaluator<>() {
+        final Evaluator<ComputerUtilMana.ManaPlan> plan = new Evaluator<>() {
             @Override
-            public List<SpellAbility> evaluate() {
-                return ComputerUtilMana.getManaAbilitiesToPayCost(costCopy, saPaidFor, player, effect);
+            public ComputerUtilMana.ManaPlan evaluate() {
+                return ComputerUtilMana.planPayment(costCopy, saPaidFor, player, effect);
             }
         };
         runAsAi(plan);
