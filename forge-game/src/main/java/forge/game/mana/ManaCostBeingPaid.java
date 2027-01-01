@@ -136,6 +136,15 @@ public class ManaCostBeingPaid {
         cntX = manaCostBeingPaid.cntX;
     }
 
+    /** Takes over what [other] has paid and has left to pay. */
+    public void become(final ManaCostBeingPaid other) {
+        unpaidShards.clear();
+        unpaidShards.putAll(other.unpaidShards);
+        xManaCostPaidByColor = other.xManaCostPaidByColor;
+        sunburstMap = other.sunburstMap;
+        cntX = other.cntX;
+    }
+
     public ManaCostBeingPaid(ManaCost manaCost) {
         if (manaCost == null) { return; }
         for (ManaCostShard shard : manaCost) {

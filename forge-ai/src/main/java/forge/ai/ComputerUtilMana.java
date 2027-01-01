@@ -645,7 +645,7 @@ public class ComputerUtilMana {
     /** [lifeForMana] is filled in with the life paid in place of mana. */
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect, final int[] lifeForMana) {
         if (!test) {
-            return payManaCostOnce(cost, sa, ai, false, checkPlayable, effect, lifeForMana);
+            return payManaCostOnce(cost, sa, ai, false, checkPlayable, effect, lifeForMana, new ArrayList<>(), null);
         }
         // A test run is a question, not a payment: it leaves every mana ability's express choice as it found it. Left
         // behind, a color it tried (Black Lotus for an {U} spell it then turned down) became the only color the next
@@ -658,14 +658,44 @@ public class ComputerUtilMana {
                 }
             }
         }
+        final ManaCostBeingPaid asked = new ManaCostBeingPaid(cost);
+        // Filter abilities a plan failed with. A test run commits to one it picks, and adds what it costs to the rest; with too
+        // little left for that, the plain mana of the same land may still do (Castle Garenbrig and a Forest for {1}{G}). A real
+        // payment steps past such a filter as well (prepayFilterManaAbility).
+        final List<SpellAbility> without = new ArrayList<>();
+        final List<ManaCostBeingPaid> failed = new ArrayList<>();
         try {
-            return payManaCostOnce(cost, sa, ai, true, checkPlayable, effect, lifeForMana);
+            ManaCostBeingPaid toPay = cost;
+            while (true) {
+                final List<SpellAbility> filters = new ArrayList<>();
+                final List<SpellAbility> plan = payManaCostOnce(toPay, sa, ai, true, checkPlayable, effect, lifeForMana, without, filters);
+                if (plan != null) {
+                    final Set<ManaCostBeingPaid> unpaid = AiCardMemory.getMemorySet(ai, AiCardMemory.MemorySetMana.UNPAID_COSTS);
+                    if (unpaid != null) {
+                        unpaid.removeAll(failed);
+                    }
+                    if (toPay != cost) {
+                        // callers may read how it was paid (getConvergeCount)
+                        cost.become(toPay);
+                    }
+                    return plan;
+                }
+                if (filters.isEmpty()) {
+                    return null;
+                }
+                without.add(filters.get(filters.size() - 1));
+                failed.add(toPay);
+                toPay = new ManaCostBeingPaid(asked);
+                lifeForMana[0] = 0;
+            }
         } finally {
             express.forEach(AbilityManaPart::setExpressChoice);
         }
     }
 
-    private static List<SpellAbility> payManaCostOnce(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect, final int[] lifeForMana) {
+    /** Uses none of the abilities in [without]. A test run adds each filter ability it picks to [filters]. */
+    private static List<SpellAbility> payManaCostOnce(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect, final int[] lifeForMana,
+            final List<SpellAbility> without, final List<SpellAbility> filters) {
         if ((sa.isOffering() && sa.getSacrificedAsOffering() == null) || (sa.isEmerge() && sa.getSacrificedAsEmerge() == null)) {
             // nothing was chosen
             return null;
@@ -715,7 +745,7 @@ public class ComputerUtilMana {
         int testEnergyPool = ai.getCounters(CounterEnumType.ENERGY);
         int testLifeSpent = 0;
         ManaCostShard toPay = null;
-        List<SpellAbility> saExcludeList = new ArrayList<>();
+        List<SpellAbility> saExcludeList = new ArrayList<>(without);
 
         // Loop over mana needed
         while (!cost.isPaid()) {
@@ -842,6 +872,9 @@ public class ComputerUtilMana {
                     // chaining filters risks misplay
                     saExcludeList.add(saPayment);
                     continue;
+                }
+                if (test) {
+                    filters.add(saPayment);
                 }
                 // A Signet-like source is about to be activated: float the mana for its own cost first,
                 // from a source the remaining cost can spare, so that its cost payment doesn't grab a
