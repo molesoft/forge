@@ -2080,7 +2080,7 @@ public class ComputerUtilMana {
     /**
      * Whether paying for [sa] as planned leaves the player alive: the life it pays, in place of mana or for a mana ability, and
      * the damage, life loss and poison its mana abilities give them. [lifeLeft] is their life once all they have already done
-     * for this payment has happened ({@link #lifeAfterTaps}, less life they chose to pay). A plan that costs nothing itself is
+     * for this payment has happened ({@link #lifeAfterTaps}, less life they chose to pay, and {@link #lifeCostAfterMana}). A plan that costs nothing itself is
      * always fine. Other permanents' effects (Manabarbs) aren't counted.
      */
     public static boolean survivesPayment(final ManaPlan plan, final int lifeLeft, final Player player) {
@@ -2116,6 +2116,30 @@ public class ComputerUtilMana {
         int life = player.getLife();
         for (final Card source : tapped) {
             life -= tapTriggerDamage(source, player);
+        }
+        return life;
+    }
+
+    /**
+     * The life and damage to its payer that [sa]'s own cost takes once its mana is paid (Toxic Deluge), with what other cards add
+     * to that cost (Terror of the Peaks). None for a payment made as an effect: [sa]'s own cost was paid long before.
+     */
+    public static int lifeCostAfterMana(final SpellAbility sa, final boolean effect) {
+        if (effect || sa.getPayCosts() == null) {
+            return 0;
+        }
+        final List<CostPart> parts = CostAdjustment.adjust(sa.getPayCosts(), sa, false).getCostParts();
+        int manaOrder = 0;
+        for (final CostPart part : parts) {
+            if (part instanceof CostPartMana) {
+                manaOrder = Math.max(manaOrder, part.paymentOrder());
+            }
+        }
+        int life = 0;
+        for (final CostPart part : parts) {
+            if ((part instanceof CostPayLife || part instanceof CostDamage) && part.paymentOrder() > manaOrder) {
+                life += part.getAbilityAmount(sa);
+            }
         }
         return life;
     }
