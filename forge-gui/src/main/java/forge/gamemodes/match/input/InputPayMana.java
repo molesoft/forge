@@ -424,8 +424,8 @@ public abstract class InputPayMana extends InputSyncronizedBase {
                 ensureAutoPayManaSources();
                 if (autoPayManaSources == null || !sacrificesConfirmed()) {
                     // Auto can't pay any more, or not without the person's last life, or they turned down a sacrifice:
-                    // nothing is paid, and the payment stays open.
-                    onStateChanged();
+                    // nothing is paid, and the payment stays open, its buttons as they are now.
+                    showMessage();
                     return;
                 }
                 runAsAi(proc);
