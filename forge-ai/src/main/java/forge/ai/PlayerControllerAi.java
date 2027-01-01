@@ -100,6 +100,14 @@ public class PlayerControllerAi extends PlayerController {
         return true;
     }
 
+    /**
+     * Whether a mana ability's side effect (a pain land's damage, say) is turned down when this AI wouldn't want it. Not
+     * so when it pays on a person's behalf and there's no other way: see InputPayMana.
+     */
+    public boolean weighsManaDrawbacks() {
+        return true;
+    }
+
     /** What this AI changed the last time it sideboarded by itself; see {@link #getSideboardingReport()}. */
     private List<String> sideboardingReport = Collections.emptyList();
 

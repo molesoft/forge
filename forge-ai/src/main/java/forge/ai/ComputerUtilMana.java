@@ -30,6 +30,7 @@ import forge.game.mana.ManaCostBeingPaid;
 import forge.game.mana.ManaPool;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.player.PlayerController;
 import forge.game.player.PlayerPredicates;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementLayer;
@@ -1762,7 +1763,8 @@ public class ComputerUtilMana {
         // 3. Use lands that produce any color many
         // 4. all other sources (creature, costs, drawback, etc.)
 
-        final boolean canDieToTapDamage = ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife();
+        // a person may tap it all the same: whether they can pay isn't a question of what the AI would want
+        final boolean canDieToTapDamage = ai.getController().isAI() && ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife();
         for (Card card : manaSources) {
             // exclude creature sources that will tap as a part of an attack declaration
             if (card.isCreature()) {
@@ -1832,7 +1834,7 @@ public class ComputerUtilMana {
                 AbilitySub sub = m.getSubAbility();
                 // We really shouldn't be hardcoding names here. ChkDrawback should just return true for them
                 if (sub != null && !card.getName().equals("Pristine Talisman") && !card.getName().equals("Zhur-Taa Druid")) {
-                    if (!SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay()) {
+                    if (!acceptsDrawback(ai, sub)) {
                         continue;
                     }
                     needsLimitedResources = true; // TODO: check for good drawbacks (gainLife)
@@ -1903,14 +1905,14 @@ public class ComputerUtilMana {
 
                 // don't kill yourself
                 final Cost abCost = m.getPayCosts();
-                if (!ComputerUtilCost.checkLifeCost(ai, abCost, sourceCard, 1, m)) {
+                if (ai.getController().isAI() && !ComputerUtilCost.checkLifeCost(ai, abCost, sourceCard, 1, m)) {
                     continue;
                 }
 
                 // don't use abilities with dangerous drawbacks
                 // TODO this has already been checked earlier
                 AbilitySub sub = m.getSubAbility();
-                if (sub != null && !SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay()) {
+                if (sub != null && !acceptsDrawback(ai, sub)) {
                     continue;
                 }
 
@@ -2052,6 +2054,48 @@ public class ComputerUtilMana {
         return 99;
     }
 
+    /**
+     * Whether a mana ability's side effect is no reason to leave the ability out. That's the AI's own preference: a person who
+     * can pay with a pain land may, at any life, so it isn't asked when the payer is a person (as ManaSacrifice's checks).
+     */
+    private static boolean acceptsDrawback(final Player ai, final AbilitySub sub) {
+        final PlayerController controller = ai.getController();
+        if (!controller.isAI() || controller instanceof PlayerControllerAi payer && !payer.weighsManaDrawbacks()) {
+            return true;
+        }
+        return SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay();
+    }
+
+    /** Whether the life a payment's mana abilities cost the player, paid or as damage they deal to them, leaves them any. */
+    public static boolean survivesPayment(final List<SpellAbility> payment, final Player player) {
+        if (!player.canLoseLife() || player.cantLoseForZeroOrLessLife()) {
+            return true;
+        }
+        int lost = 0;
+        for (final SpellAbility ma : payment) {
+            lost += getLifeCost(ma);
+            for (SpellAbility part = ma.getSubAbility(); part != null; part = part.getSubAbility()) {
+                lost += damageToPayer(part, ma.getHostCard(), player);
+            }
+            for (final Trigger t : ma.getHostCard().getTriggers()) {
+                if (t.getMode() == TriggerType.Taps || t.getMode() == TriggerType.TapsForMana) {
+                    lost += damageToPayer(t.ensureAbility(), ma.getHostCard(), player);
+                }
+            }
+        }
+        return lost == 0 || lost < player.getLife();
+    }
+
+    private static int damageToPayer(final SpellAbility effect, final Card source, final Player player) {
+        if (effect == null || !"You".equals(effect.getParam("Defined"))) {
+            return 0;
+        }
+        if (effect.getApi() == ApiType.DealDamage) {
+            return player.staticReplaceDamage(AbilityUtils.calculateAmount(source, effect.getParam("NumDmg"), effect), source, false);
+        }
+        return effect.getApi() == ApiType.LoseLife ? AbilityUtils.calculateAmount(source, effect.getParam("LifeAmount"), effect) : 0;
+    }
+
     /** Life paid by a mana ability (Channel and effects like it). */
     private static int getLifeCost(final SpellAbility sa) {
         if (sa == null || sa.getPayCosts() == null) {
@@ -2089,7 +2133,7 @@ public class ComputerUtilMana {
             return 1;
         }
         int minimumLife = sa.hasParam("AILifeThreshold") ? Integer.parseInt(sa.getParam("AILifeThreshold")) : 1;
-        if (player.cantLoseForZeroOrLessLife()) {
+        if (player.cantLoseForZeroOrLessLife() || !player.getController().isAI()) {
             minimumLife = 0;
         }
         final int spendable = player.getLife() - lifeAlreadySpent - minimumLife;
@@ -2115,7 +2159,7 @@ public class ComputerUtilMana {
             }
         }
         int minimumLife = sa.hasParam("AILifeThreshold") ? Integer.parseInt(sa.getParam("AILifeThreshold")) : 1;
-        if (player.cantLoseForZeroOrLessLife()) {
+        if (player.cantLoseForZeroOrLessLife() || !player.getController().isAI()) {
             minimumLife = 0;
         }
         return player.getLife() - lifeAlreadySpent - lifeCost >= minimumLife;
