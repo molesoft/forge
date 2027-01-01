@@ -506,8 +506,9 @@ public abstract class InputPayMana extends InputSyncronizedBase {
     }
 
     private void ensureAutoPayManaSources() {
-        // What's left once all the person has done for this payment has happened, the life they chose to pay included.
-        final int life = ComputerUtilMana.lifeAfterTaps(saPaidFor, player) - phyLifeToLose;
+        // What's left once all the person has done for this payment has happened, the life they chose to pay included, and the
+        // life the cost itself still takes.
+        final int life = ComputerUtilMana.lifeAfterTaps(saPaidFor, player) - phyLifeToLose - ComputerUtilMana.lifeCostAfterMana(saPaidFor, effect);
         final int poison = player.getPoisonCounters();
         if (autoPayManaSourcesKnown && life == autoPayLife && poison == autoPayPoison) {
             return;
